@@ -345,6 +345,35 @@
         color: var(--tx-amber);
     }
 
+    .source-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 88px;
+        padding: 8px 14px;
+        border: 1px solid;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: .04em;
+        line-height: 1;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .source-pill-api {
+        color: #fff;
+        background: #4338ca;
+        border-color: #3730a3;
+        box-shadow: 0 2px 6px rgba(67, 56, 202, .25);
+    }
+
+    .source-pill-normal {
+        color: #334155;
+        background: #e2e8f0;
+        border-color: #94a3b8;
+    }
+
     .ref-text {
         font-family: monospace;
         font-size: 12px;
@@ -715,6 +744,7 @@
                                         <tr>
                                             <th class="text-center">Name</th>
                                             <th class="text-center">Type</th>
+                                            <th class="text-center">Source</th>
                                             <th class="text-center">Status</th>
                                             <th class="text-center">Date</th>
                                             <th class="text-center">Amount</th>
@@ -740,6 +770,13 @@
                                                 <td class="text-center">{{ $item->sender ?? 'N/A' }}</td>
                                                 <td class="text-center">{{ ucfirst($item->type ?? 'N/A') }}</td>
                                                 <td class="text-center">
+                                                    @if($item->api_source)
+                                                        <span class="source-pill source-pill-api" title="Created through the Flovide API">API Transaction</span>
+                                                    @else
+                                                        <span class="source-pill source-pill-normal" title="Created through the dashboard or a non-API flow">Normal Transaction</span>
+                                                    @endif
+                                                </td>
+                                                <td class="text-center">
                                                     @if ($item->status == 'success')
                                                         <span class="status-chip status-success">Success</span>
                                                     @elseif ($item->status == 'failed')
@@ -756,14 +793,33 @@
                                                 </td>
                                                 <td class="text-center">
                                                     <div class="action-wrap">
-                                                        @if($item->status === 'pending')
+                                                        @if($item->status === 'pending' && !($item->payment_provider === 'swappr' && strtoupper((string) $item->currency) === 'CAD'))
                                                         <form method="POST" action="{{ route('transactionhistory.process', $item->id) }}" class="process-form" style="display:inline;">
                                                             @csrf
                                                             <button type="submit" class="btn btn-brand">Process</button>
                                                             </form>
                                                         @endif
 
-                                                        @if ($item->status === 'pending')
+                                                        @if ($item->status === 'pending' && $item->payment_provider === 'swappr' && strtoupper((string) $item->currency) === 'CAD')
+                                                            <details class="mt-2 text-start">
+                                                                <summary class="btn btn-brand">Verify Swappr payment</summary>
+                                                                <p class="small mt-2">Only confirm after verifying this transfer in your Swappr dashboard.</p>
+                                                                <form method="POST" action="{{ route('transactionhistory.swappr-confirm', $item->id) }}">
+                                                                    @csrf
+                                                                    <label class="small" for="swappr-ledger-{{ $item->id }}">Swappr ledger entry ID</label>
+                                                                    <input id="swappr-ledger-{{ $item->id }}" name="ledger_entry_id" class="form-control form-control-sm mb-2" required maxlength="255">
+                                                                    <label class="small" for="swappr-sender-{{ $item->id }}">Sender email</label>
+                                                                    <input id="swappr-sender-{{ $item->id }}" name="sender_email" type="email" class="form-control form-control-sm mb-2" required maxlength="255">
+                                                                    <label class="small" for="swappr-amount-{{ $item->id }}">Amount paid (CAD)</label>
+                                                                    <input id="swappr-amount-{{ $item->id }}" name="amount" type="number" step="0.01" min="0.01" class="form-control form-control-sm mb-2" required>
+                                                                    <label class="small" for="swappr-net-amount-{{ $item->id }}">Swappr net amount (CAD)</label>
+                                                                    <input id="swappr-net-amount-{{ $item->id }}" name="net_amount" type="number" step="0.01" min="0.01" class="form-control form-control-sm mb-2" required>
+                                                                    <button type="submit" class="btn btn-brand">Confirm payment</button>
+                                                                </form>
+                                                            </details>
+                                                        @endif
+
+                                                        @if ($item->status === 'pending' && !($item->payment_provider === 'swappr' && strtoupper((string) $item->currency) === 'CAD'))
                                                         <form method="POST" action="{{ route('transactionhistory.refund', $item->id) }}" class="refund-form" style="display:inline;">
                                                         @csrf
                                                         <button type="submit" class="btn btn-delete">Refund</button>
@@ -1634,4 +1690,3 @@ document.addEventListener('DOMContentLoaded', function () {
 
 
 </script>
-

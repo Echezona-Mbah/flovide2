@@ -78,6 +78,9 @@ return [
         'api_key'    => env('OHENTPAY_API_KEY'),
         'base_url'   => env('OHENTPAY_BASE_URL', 'https://api.ohentpay.com'),
         'currencies' => array_filter(array_map('trim', explode(',', env('OHENTPAY_CURRENCIES', '')))),
+        'balance_ids' => [
+            'KES' => env('OHENTPAY_KES_BALANCE_ID'),
+        ],
     ],
 
         'pivot' => [
@@ -87,6 +90,27 @@ return [
         'ugx_bank_service' => env('PIVOT_UGX_BANK_SERVICE'),
         'ugx_mobile_service' => env('PIVOT_UGX_MOBILE_SERVICE'),
         'ugx_mobile_service_validation' => env('PIVOT_UGX_MOBILE_SERVICE_VALIDATION'),
+    ],
+
+    'swappr' => [
+        'base_url'       => env('SWAPPR_BASE_URL', 'https://api.swappr.me'),
+        'test_public_key' => env('SWAPPR_TEST_PUBLIC_KEY'),
+        'live_public_key' => env('SWAPPR_LIVE_PUBLIC_KEY'),
+        'test_api_key'   => env('SWAPPR_TEST_API_KEY'),
+        'live_api_key'   => env('SWAPPR_LIVE_API_KEY'),
+        'api_key'        => env('SWAPPR_API_KEY'),
+        'webhook_secret' => env('SWAPPR_WEBHOOK_SECRET'),
+        'cad_interac_email' => env('SWAPPR_CAD_INTERAC_EMAIL', 'flovide_payment@the-technest.com'),
+        'timeout'        => env('SWAPPR_TIMEOUT', 30),
+        'sender' => [
+            'first_name' => env('SWAPPR_SENDER_FIRST_NAME'),
+            'last_name' => env('SWAPPR_SENDER_LAST_NAME'),
+            'id_type' => env('SWAPPR_SENDER_ID_TYPE'),
+            'id_number' => env('SWAPPR_SENDER_ID_NUMBER'),
+            'id_expiry' => env('SWAPPR_SENDER_ID_EXPIRY'),
+            'date_of_birth' => env('SWAPPR_SENDER_DATE_OF_BIRTH'),
+            'country' => env('SWAPPR_SENDER_COUNTRY'),
+        ],
     ],
 
 ];

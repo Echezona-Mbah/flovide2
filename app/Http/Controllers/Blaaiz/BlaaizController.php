@@ -88,11 +88,15 @@ class BlaaizController extends Controller
 
 
 
-     public function initiateInteracMoneyRequest(Request $request, BlaaizService $blaaiz)
+     public function initiateInteracMoneyRequest(
+         Request $request,
+         BlaaizService $blaaiz,
+         \App\Services\CadInteracCollectionService $collections
+     )
     {
             $isApi = $request->expectsJson();
 
-        // Log::info('[Interac Initiate] Request received', 'dsdsdsdsde');
+     Log::info('[Interac Initiate] Request received', 'dsdsdsdsde');
         $validated = $request->validate([
             'amount'   => 'required|numeric|min:0.1',
             'email'    => 'required|email',
@@ -172,6 +176,102 @@ class BlaaizController extends Controller
         ]);
 
 
+        if ($currency === 'CAD' && $request->filled('email')) {
+            if (strtolower(trim($request->email)) !== strtolower(trim($user->email))) {
+                $msg = 'For Interac transfers, please use your own registered email address (' . $user->email . ').';
+                return $isApi
+                    ? response()->json(['success' => false, 'message' => $msg, 'code' => 'INTERAC_EMAIL_MISMATCH', 'data' => null], 422)
+                    : back()->withInput()->with('error', $msg);
+            }
+        }
+
+        $provider = $collections->resolveProvider();
+        if (!$provider) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No CAD Interac collection provider is enabled.',
+                'code' => 'COLLECTION_PROVIDER_DISABLED',
+                'data' => null,
+            ], 422);
+        }
+
+        if ($provider->key === 'swappr') {
+            if (strtolower((string) $balance->mode) === 'test') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Swappr shared-address collections are for live CAD wallets only. Use the sandbox funding simulator to test.',
+                    'code' => 'SWAPPR_COLLECTION_LIVE_ONLY',
+                    'data' => null,
+                ], 422);
+            }
+
+            $depositEmail = $collections->swapprRecipientEmail();
+            if (!$depositEmail) {
+                app(\App\Services\ProviderErrorReporter::class)->report(
+                    'Swappr',
+                    'CAD Interac collection',
+                    'SWAPPR_COLLECTION_NOT_CONFIGURED',
+                    [
+                        'account_type' => 'business',
+                        'account_id' => $user->id,
+                        'business_email' => $user->email,
+                        'payer_email' => $validated['email'],
+                        'amount' => $amount,
+                        'currency' => $currency,
+                        'mode' => $balance->mode ?: 'live',
+                        'required_setting' => 'SWAPPR_CAD_INTERAC_EMAIL',
+                    ]
+                );
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'The Interac collection email is not registered with our provider yet. Please contact the business.',
+                    'code' => 'SWAPPR_COLLECTION_NOT_CONFIGURED',
+                    'data' => null,
+                ], 503);
+            }
+
+            $platformFee = 0;
+            $netAmount = $amount;
+            $reference = $collections->newReference();
+            $transaction = TransactionHistory::create([
+                'user_id' => $user->id,
+                'balance_id' => $balance->id,
+                'payment_provider' => 'swappr',
+                'transaction_type' => 'payment',
+                'method' => 'credit',
+                'type' => 'credit',
+                'payment_method' => 'manual_interac',
+                'sender' => $validated['email'],
+                'amount' => $amount,
+                'fees' => $platformFee,
+                'recipient_amount' => $netAmount,
+                'currency' => $currency,
+                'status' => 'pending',
+                'reference' => $reference,
+                'payment_reference' => $reference,
+                'mode' => $balance->mode ?: 'live',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Send the Interac e-Transfer to the address below and include the reference in the transfer message. Swappr will notify Flovide when it settles; unmatched transfers remain pending for admin verification.',
+                'code' => 'SWAPPR_COLLECTION_PENDING_WEBHOOK',
+                'data' => [
+                    'transaction_id' => $transaction->id,
+                    'provider' => 'swappr',
+                    'reference' => $reference,
+                    'deposit_email' => $depositEmail,
+                    'amount' => $amount,
+                    'currency' => $currency,
+                    'fees' => $platformFee,
+                    'recipient_amount' => $netAmount,
+                    'status' => 'pending',
+                    'automatic_credit' => true,
+                ],
+            ], 200);
+        }
+
         if ($amount <= $platformFee) {
             $msg = "Amount must be greater than the platform fee of " . number_format($platformFee, 2) . " {$currency}.";
             return response()->json([
@@ -185,13 +285,13 @@ class BlaaizController extends Controller
             ], 422);
         }
 
-        if ($currency === 'CAD' && $request->filled('email')) {
-            if (strtolower(trim($request->email)) !== strtolower(trim($user->email))) {
-                $msg = 'For Interac transfers, please use your own registered email address (' . $user->email . ').';
-                return $isApi
-                    ? response()->json(['success' => false, 'message' => $msg, 'code' => 'INTERAC_EMAIL_MISMATCH', 'data' => null], 422)
-                    : back()->withInput()->with('error', $msg);
-            }
+        if ($provider->key !== 'blaaiz_interac') {
+            return response()->json([
+                'success' => false,
+                'message' => "The selected provider {$provider->name} does not support CAD Interac collections.",
+                'code' => 'COLLECTION_PROVIDER_UNSUPPORTED',
+                'data' => null,
+            ], 422);
         }
 
         Log::info('[Interac Initiate] Sending payload to Blaaiz', ['currency' => $currency]);
@@ -218,12 +318,28 @@ class BlaaizController extends Controller
             $errorMsg = $response['data']['message']
                 ?? $response['data']['error_description']
                 ?? 'Interac request failed. Please try again.';
+
+            app(\App\Services\ProviderErrorReporter::class)->report(
+                'Blaaiz',
+                'CAD Interac collection request',
+                'INTERAC_INITIATE_FAILED',
+                [
+                    'account_type' => 'business',
+                    'account_id' => auth()->id(),
+                    'payer_email' => $validated['email'],
+                    'amount' => $amount,
+                    'currency' => $currency,
+                    'mode' => $balance->mode ?: 'live',
+                    'provider_status' => $response['status'] ?? null,
+                    'provider_message' => $errorMsg,
+                ]
+            );
  
             return response()->json([
                 'success' => false,
-                'message' => $errorMsg,
+                'message' => 'We could not start this Interac collection. Please try again later or contact the business.',
                 'code'    => 'INTERAC_INITIATE_FAILED',
-                'data'    => $response['data'] ?? null,
+                'data'    => null,
             ], $response['status']);
         }
  
@@ -701,7 +817,10 @@ public function registerWebhookUrls(Request $request, BlaaizService $blaaiz)
 
 
 
-public function initiateAutoDeposit(Request $request)
+public function initiateAutoDeposit(
+    Request $request,
+    \App\Services\CadInteracCollectionService $collections
+)
 {
     $validated = $request->validate([
         'amount'     => 'required|numeric|min:0.1',
@@ -769,8 +888,26 @@ public function initiateAutoDeposit(Request $request)
         ], 422);
     }
 
-    $platformFee = $userFee->calcCollectionFee($amount);
-    $netAmount   = $userFee->collectionAmountAfterFee($amount);
+    $provider = $collections->resolveProvider();
+    if (!$provider) {
+        return response()->json([
+            'success' => false,
+            'message' => 'No CAD Interac collection provider is enabled.',
+            'code' => 'COLLECTION_PROVIDER_DISABLED',
+        ], 422);
+    }
+
+    if (!in_array($provider->key, ['blaaiz_interac', 'swappr'], true)) {
+        return response()->json([
+            'success' => false,
+            'message' => "The selected provider {$provider->name} does not support CAD Interac collections.",
+            'code' => 'COLLECTION_PROVIDER_UNSUPPORTED',
+        ], 422);
+    }
+
+    $isSwappr = $provider->key === 'swappr';
+    $platformFee = $isSwappr ? 0 : $userFee->calcCollectionFee($amount);
+    $netAmount = $isSwappr ? $amount : $userFee->collectionAmountAfterFee($amount);
 
     if ($amount <= $platformFee) {
         return response()->json([
@@ -780,17 +917,51 @@ public function initiateAutoDeposit(Request $request)
         ], 422);
     }
 
-    $reference = 'ADEP-' . strtoupper(\Illuminate\Support\Str::random(10));
+    if ($isSwappr && strtolower((string) $balance->mode) === 'test') {
+        return response()->json([
+            'success' => false,
+            'message' => 'Swappr shared-address collections are for live CAD wallets only. Use the sandbox funding simulator to test.',
+            'code' => 'SWAPPR_COLLECTION_LIVE_ONLY',
+        ], 422);
+    }
+
+    $depositEmail = $isSwappr ? $collections->swapprRecipientEmail() : 'payment@flovide.com';
+    if (!$depositEmail) {
+        app(\App\Services\ProviderErrorReporter::class)->report(
+            'Swappr',
+            'CAD Interac wallet auto-deposit',
+            'SWAPPR_COLLECTION_NOT_CONFIGURED',
+            [
+                'account_type' => 'business',
+                'account_id' => $user->id,
+                'business_email' => $user->email,
+                'amount' => $amount,
+                'currency' => $currency,
+                'mode' => $balance->mode ?: 'live',
+                'required_setting' => 'SWAPPR_CAD_INTERAC_EMAIL',
+            ]
+        );
+
+        return response()->json([
+            'success' => false,
+            'message' => 'The Interac collection email is not registered with our provider yet. Please contact the business.',
+            'code' => 'SWAPPR_COLLECTION_NOT_CONFIGURED',
+        ], 503);
+    }
+
+    $reference = $isSwappr
+        ? $collections->newReference('SWP')
+        : 'ADEP-' . strtoupper(\Illuminate\Support\Str::random(10));
 
     $transaction = TransactionHistory::create([
         'user_id'           => $user->id,
         'balance_id'        => $balance->id,
         'personal_id'       => null,
-        'payment_provider'  => 'interac',
+        'payment_provider'  => $isSwappr ? 'swappr' : 'interac',
         'transaction_type'  => 'payment',
         'method'            => 'credit',
         'payment_method'    => 'wallet_autodeposit', // distinct from 'standard'/'auto' request flows
-        'sender'            => null,
+        'sender'            => $isSwappr ? $user->email : null,
         'amount'            => $amount,
         'fees'              => $platformFee,
         'platform_fee'      => $platformFee,
@@ -815,22 +986,29 @@ public function initiateAutoDeposit(Request $request)
 
     return response()->json([
         'success' => true,
-        'message' => 'We are watching for your Interac e-Transfer.',
-        'code'    => 'AUTODEPOSIT_PENDING',
+        'message' => $isSwappr
+            ? 'Send the Interac e-Transfer to the address below and include the reference in the transfer message. Swappr will notify Flovide when it settles; unmatched transfers remain pending for admin verification.'
+            : 'We are watching for your Interac e-Transfer.',
+        'code'    => $isSwappr ? 'SWAPPR_COLLECTION_PENDING_WEBHOOK' : 'AUTODEPOSIT_PENDING',
         'data'    => [
             'reference'     => $reference,
-            'deposit_email' => 'payment@flovide.com',
+            'provider'      => $isSwappr ? 'swappr' : 'blaaiz_interac',
+            'deposit_email' => $depositEmail,
             'amount'        => $amount,
             'currency'      => $currency,
             'status'        => 'pending',
             'fees'              => $platformFee,
             'platform_fee'      => $platformFee,
             'recipient_amount'  => $netAmount,
+            'automatic_credit' => true,
         ],
     ], 200);
 }
 
-public function initiateAutoDepositPersonal(Request $request)
+public function initiateAutoDepositPersonal(
+    Request $request,
+    \App\Services\CadInteracCollectionService $collections
+)
 {
     $validated = $request->validate([
         'amount'     => 'required|numeric|min:0.1',
@@ -846,6 +1024,15 @@ public function initiateAutoDepositPersonal(Request $request)
             'message' => 'Unauthenticated',
             'code'    => 'UNAUTHENTICATED',
         ], 401);
+    }
+
+    $personal = \App\Models\Personal::find($personalId);
+    if (!$personal) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Personal account not found.',
+            'code' => 'PERSONAL_NOT_FOUND',
+        ], 404);
     }
 
     $balance = \App\Models\Balance::where('id', $validated['balance_id'])
@@ -894,17 +1081,69 @@ public function initiateAutoDepositPersonal(Request $request)
     $platformFee = 0;
     $netAmount   = $amount;
 
-    $reference = 'ADEP-' . strtoupper(\Illuminate\Support\Str::random(10));
+    $provider = $collections->resolveProvider();
+    if (!$provider) {
+        return response()->json([
+            'success' => false,
+            'message' => 'No CAD Interac collection provider is enabled.',
+            'code' => 'COLLECTION_PROVIDER_DISABLED',
+        ], 422);
+    }
+
+    if (!in_array($provider->key, ['blaaiz_interac', 'swappr'], true)) {
+        return response()->json([
+            'success' => false,
+            'message' => "The selected provider {$provider->name} does not support CAD Interac collections.",
+            'code' => 'COLLECTION_PROVIDER_UNSUPPORTED',
+        ], 422);
+    }
+
+    $isSwappr = $provider->key === 'swappr';
+    if ($isSwappr && strtolower((string) $balance->mode) === 'test') {
+        return response()->json([
+            'success' => false,
+            'message' => 'Swappr shared-address collections are for live CAD wallets only. Use the sandbox funding simulator to test.',
+            'code' => 'SWAPPR_COLLECTION_LIVE_ONLY',
+        ], 422);
+    }
+
+    $depositEmail = $isSwappr ? $collections->swapprRecipientEmail() : 'payments@flovide.com';
+    if (!$depositEmail) {
+        app(\App\Services\ProviderErrorReporter::class)->report(
+            'Swappr',
+            'CAD Interac personal wallet auto-deposit',
+            'SWAPPR_COLLECTION_NOT_CONFIGURED',
+            [
+                'account_type' => 'personal',
+                'account_id' => $personal->id,
+                'account_email' => $personal->email,
+                'amount' => $amount,
+                'currency' => $currency,
+                'mode' => $balance->mode ?: 'live',
+                'required_setting' => 'SWAPPR_CAD_INTERAC_EMAIL',
+            ]
+        );
+
+        return response()->json([
+            'success' => false,
+            'message' => 'The Interac collection email is not registered with our provider yet. Please contact the business.',
+            'code' => 'SWAPPR_COLLECTION_NOT_CONFIGURED',
+        ], 503);
+    }
+
+    $reference = $isSwappr
+        ? $collections->newReference('SWP')
+        : 'ADEP-' . strtoupper(\Illuminate\Support\Str::random(10));
 
     $transaction = TransactionHistory::create([
         'user_id'           => null,
         'personal_id'       => $personalId,
         'balance_id'        => $balance->id,
-        'payment_provider'  => 'interac',
+        'payment_provider'  => $isSwappr ? 'swappr' : 'interac',
         'transaction_type'  => 'payment',
         'method'            => 'credit',
         'payment_method'    => 'wallet_autodeposit',
-        'sender'            => null,
+        'sender'            => $isSwappr ? $personal->email : null,
         'amount'            => $amount,
         'fees'              => $platformFee,
         'platform_fee'      => $platformFee,
@@ -930,18 +1169,22 @@ public function initiateAutoDepositPersonal(Request $request)
 
     return response()->json([
         'success' => true,
-        'message' => 'We are watching for your Interac e-Transfer.',
-        'code'    => 'AUTODEPOSIT_PENDING',
+        'message' => $isSwappr
+            ? 'Send the Interac e-Transfer to the address below and include the reference in the transfer message. Swappr will notify Flovide when it settles; unmatched transfers remain pending for admin verification.'
+            : 'We are watching for your Interac e-Transfer.',
+        'code'    => $isSwappr ? 'SWAPPR_COLLECTION_PENDING_WEBHOOK' : 'AUTODEPOSIT_PENDING',
         'data'    => [
             'method'     => 'credit',
+            'provider'   => $isSwappr ? 'swappr' : 'blaaiz_interac',
             'reference'     => $reference,
-            'deposit_email' => 'payments@flovide.com',
+            'deposit_email' => $depositEmail,
             'amount'        => $amount,
             'currency'      => $currency,
             'fees'      => $platformFee,
             'recipient_amount'   => $netAmount,
             'payment_reference'      => $reference,
             'status'        => 'pending',
+            'automatic_credit' => true,
 
         ],
     ], 200);

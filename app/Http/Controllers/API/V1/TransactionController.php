@@ -19,9 +19,9 @@ use App\Services\PivotService;
 use App\Services\OrchardService;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\TransactionSentMail;
-use App\Models\ExchangeRate;
 use App\Services\BankCodeResolver;
 use App\Services\ProviderRoutingService;
+use App\Services\SwapprService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
@@ -137,6 +137,7 @@ class TransactionController extends Controller
             'balance_id' => $tx->balance_id,
             'status' => $tx->status,
             'transaction_type' => $tx->transaction_type ?? $tx->method,
+            'source' => $tx->source_label,
             'recipient' => [
                 'id' => $tx->recipient_id ?? $tx->beneficias_id,
                 'country' => $tx->recipient_country,
@@ -259,6 +260,7 @@ class TransactionController extends Controller
         'payment_reference' => $transaction->payment_reference,
         'status' => $transaction->status,
         'transaction_type' => $transaction->transaction_type ?? $transaction->method,
+        'source' => $transaction->source_label,
         'recipient' => [
             'id' => $transaction->recipient_id ?? $transaction->beneficias_id,
             'country' => $transaction->recipient_country,
@@ -287,7 +289,7 @@ class TransactionController extends Controller
      *     path="/api/v1/transactions",
      *     tags={"Transactions"},
      *     summary="Initiate transaction",
-     *     description="Initiates a new transaction for the matched account.",
+     *     description="Initiates a new transaction for the matched account. Payouts require the selected balance currency to match the recipient currency; cross-currency payouts are rejected.",
      *     @OA\Parameter(
      *         name="X-Public-Key",
      *         in="header",
@@ -304,7 +306,7 @@ class TransactionController extends Controller
      *     ),
      *     @OA\Response(response=200, description="Transaction initiated successfully"),
      *     @OA\Response(response=401, description="Invalid public key or secret key"),
-     *     @OA\Response(response=422, description="Validation error")
+     *     @OA\Response(response=422, description="Validation error or payout balance currency does not match recipient currency")
      * )
      */
 
@@ -361,7 +363,7 @@ public function store(Request $request)
 
     // ── End gate ──
 
-    $allowedFields = ['transaction_type', 'amount', 'recipient_id', 'order_id', 'balance_id', 'reference'];
+    $allowedFields = ['transaction_type', 'amount', 'recipient_id', 'order_id', 'balance_id', 'reference', 'sender'];
     $extraFields   = array_diff(array_keys($request->all()), $allowedFields);
 
     if (! empty($extraFields)) {
@@ -379,7 +381,9 @@ public function store(Request $request)
         'balance_id'       => 'required|uuid',
         'order_id'         => 'required|string|max:100',
         'reference'        => 'nullable|uuid|unique:transactions_history,reference',
+        ...SwapprService::senderInformationValidationRules(),
     ]);
+
 
     if ($validator->fails()) {
         return response()->json([
@@ -447,19 +451,16 @@ public function store(Request $request)
     $currency        = strtoupper($recipient->currency);
     $amount          = (float) $validated['amount'];
 
-
-    $rate = ExchangeRate::whereHas('fromCurrency', fn($q) => $q->where('code', $sendingCurrency))
-        ->whereHas('toCurrency',   fn($q) => $q->where('code', $currency))
-        ->first();
-
-    if (! $rate) {
+    if ($sendingCurrency !== $currency) {
         return response()->json([
             'success' => false,
-            'message' => "Rate not found for {$sendingCurrency} to {$currency}",
-            'code'    => 'RATE_NOT_FOUND',
+            'message' => "The selected balance currency ({$sendingCurrency}) must match the recipient currency ({$currency}).",
+            'code'    => 'CURRENCY_MISMATCH',
             'data'    => null,
-        ], 400);
+        ], 422);
     }
+
+    $exchangeRate = 1.0;
 
         $userFee = \App\Models\UserCurrencyFee::where('user_id', $ownerId)->where('currency', $currency)->first();
         $platformFee = 0;
@@ -515,7 +516,7 @@ public function store(Request $request)
         "%s 1.00 = %s %s",
         $sendingCurrency,
         $currency,
-        number_format((float) $rate->rate, 6, '.', '')
+        number_format($exchangeRate, 6, '.', '')
     );
 
     $resolvedProvider = app(ProviderRoutingService::class)
@@ -556,7 +557,7 @@ public function store(Request $request)
         'total_amount'        => $totalAmount,
         'recipient_amount'    => $recipientAmount,
         'exchange_rate'       => $exchangeRateText,
-        'exchange_rate_value' => (float) $rate->rate,
+        'exchange_rate_value' => $exchangeRate,
         'account_number'      => $recipient->account_number ?? $recipient->phone,
         'account_name'        => $recipient->account_name,
          'bank_code' => $providerBankCode,
@@ -627,7 +628,9 @@ public function store(Request $request)
             'fee_balance_id'           => $feeDeductedFrom,
             'status'                   => 'pending',
             'method'                   => 'withdrawal',
+            'type'                     => 'withdrawal',
             'mode'                     => $mode,
+            'api_source'               => true,
             'payment_provider'         => 'wallect',
             'order_id'                 => $validated['order_id'],
             'reference'                => $validated['reference'] ?? 'ref-' . Str::uuid(),
@@ -644,7 +647,7 @@ public function store(Request $request)
             'to_currency'              => $currency,
             'fees'                     => $transferFee,
             'platform_fee'             => $transferFee,
-            'exchange_rate'            => (float) $rate->rate,
+            'exchange_rate'            => $exchangeRate,
             'recipient_amount'         => $recipientAmount,
             'interac_email'            => $request->interac_email      ?? null,
             'interac_first_name'       => $request->interac_first_name ?? null,
@@ -653,10 +656,12 @@ public function store(Request $request)
 
        if ($mode === 'live') {
             // ── Real providers only on live ──
-            if (in_array($currency, ['UGX']) && filter_var(env('PIVOT_ENABLED'), FILTER_VALIDATE_BOOLEAN)) {
-                $response = $this->sendViaPivot($request, $currency, $sendingCurrency, $balance, $tx->id, $actor, $owner, $recipientAmount, $transferFee);
-            } elseif (in_array($currency, ['GHS']) && filter_var(env('APP_MOBILE'), FILTER_VALIDATE_BOOLEAN)) {
-                $response = $this->sendViaAppMobile($request, $currency, $sendingCurrency, $balance, $tx->id, $actor, $owner, $recipientAmount, $transferFee);
+           if ($resolvedProvider->key === 'swappr') {
+               $response = $this->sendViaSwappr($request, $currency, $tx->id, $recipientAmount);
+           } elseif (in_array($currency, ['UGX']) && filter_var(env('PIVOT_ENABLED'), FILTER_VALIDATE_BOOLEAN)) {
+               $response = $this->sendViaPivot($request, $currency, $sendingCurrency, $balance, $tx->id, $actor, $owner, $recipientAmount, $transferFee);
+           } elseif (in_array($currency, ['GHS']) && filter_var(env('APP_MOBILE'), FILTER_VALIDATE_BOOLEAN)) {
+               $response = $this->sendViaAppMobile($request, $currency, $sendingCurrency, $balance, $tx->id, $actor, $owner, $recipientAmount, $transferFee);
             } elseif (in_array($currency, ['NGN', 'TZS', 'XOF', 'XAF', 'ZAR', 'KES']) && filter_var(env('PAYAZA_ENABLED'), FILTER_VALIDATE_BOOLEAN)) {
                 $response = $this->sendViaPayaza($request, $currency, $sendingCurrency, $balance, $tx->id, $actor, $owner, $recipientAmount, $transferFee);
             } elseif ($currency === 'CAD') {
@@ -685,6 +690,14 @@ public function store(Request $request)
         }
 
         DB::commit();
+
+        if ($response->isSuccessful()) {
+            app(\App\Services\BusinessApiWebhookService::class)->dispatch(
+                $tx->fresh(),
+                'PAYOUT',
+                $mode
+            );
+        }
 
         return $response;
 
@@ -717,6 +730,89 @@ public function store(Request $request)
 
 
 
+
+    protected function sendViaSwappr(Request $request, string $currency, string $txId, $recipientAmount)
+    {
+        $transaction = TransactionHistory::findOrFail($txId);
+        $currency = strtoupper($currency);
+
+        if ($currency === 'CAD' && $request->filled('interac_email')) {
+            $recipient = [
+                'email' => $request->interac_email,
+                'first_name' => $request->interac_first_name,
+                'last_name' => $request->interac_last_name,
+            ];
+            $payload = [
+                'amount_minor' => number_format((float) $recipientAmount * 100, 0, '.', ''),
+                'currency' => $currency,
+                'method' => 'interac',
+                'recipient' => $recipient,
+                'merchant_reference' => $transaction->reference,
+            ];
+        } elseif ($currency === 'NGN') {
+            $payload = [
+                'amount_minor' => number_format((float) $recipientAmount * 100, 0, '.', ''),
+                'currency' => $currency,
+                'recipient' => [
+                    'account_number' => $request->account_number,
+                    'bank_code' => $request->bank_code,
+                ],
+                'sender' => SwapprService::senderInformationFromConfig(),
+                'merchant_reference' => $transaction->reference,
+            ];
+        } else {
+            return response()->json([
+                'success' => false,
+                'message' => "Swappr payouts are not configured for {$currency}.",
+                'code' => 'SWAPPR_CURRENCY_UNSUPPORTED',
+                'data' => $this->txData($txId),
+            ], 422);
+        }
+
+        if ($request->filled('sender')) {
+            $payload['sender'] = $request->input('sender');
+        }
+
+        $beneficiary = Beneficia::where('recipient_id', $transaction->recipient_id)
+            ->where('user_id', $transaction->user_id)
+            ->where('mode', $transaction->mode ?: 'live')
+            ->first();
+
+        if ($beneficiary?->swappr_beneficiary_id) {
+            $payload['beneficiary_id'] = $beneficiary->swappr_beneficiary_id;
+            unset($payload['recipient']);
+        }
+
+        $response = app(\App\Services\SwapprService::class)->submitPayout($transaction, $payload, $beneficiary);
+
+        if ($response['success']) {
+            return response()->json([
+                'success' => true,
+                'message' => $response['message'],
+                'code' => 'SWAPPR_PAYOUT_SUBMITTED',
+                'mode' => $transaction->mode,
+                'data' => $this->txData($txId),
+            ], 200);
+        }
+
+        if ($response['uncertain'] ?? false) {
+            return response()->json([
+                'success' => true,
+                'message' => $response['message'],
+                'code' => 'SWAPPR_PAYOUT_PENDING_CONFIRMATION',
+                'mode' => $transaction->mode,
+                'data' => $this->txData($txId),
+            ], 202);
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => $response['message'],
+            'code' => 'SWAPPR_PAYOUT_FAILED',
+            'mode' => $transaction->mode,
+            'data' => $this->txData($txId),
+        ], 422);
+    }
 
 
     // -------------------- Pivot Payment --------------------

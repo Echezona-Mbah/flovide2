@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class TransactionHistory extends Model
 {
@@ -32,6 +33,7 @@ class TransactionHistory extends Model
         'fees',
         'to_currency',
         'balance_id',
+        'fee_balance_id',
         'virtual_account_id',
         'order_id',
         'payment_reference',
@@ -70,13 +72,84 @@ class TransactionHistory extends Model
         'promo_code',
         'promo_code_id',
         'promo_fee_waived',
+        'api_source',
 
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
         'created_at' => 'datetime',
+        'api_source' => 'boolean',
     ];
+
+    public function getSourceLabelAttribute(): string
+    {
+        return $this->api_source ? 'API' : 'Normal';
+    }
+
+    public function getDisplayTypeAttribute(): string
+    {
+        $type = strtolower((string) $this->type);
+        $method = strtolower((string) $this->method);
+        $transactionType = strtolower((string) $this->transaction_type);
+
+        if ($type === 'swap' || $method === 'swap' || $transactionType === 'swap') {
+            return 'Swap';
+        }
+
+        if (in_array($type, ['payout', 'withdrawal'], true)
+            || in_array($method, ['payout', 'withdrawal'], true)
+            || $transactionType === 'payout') {
+            return 'Payout';
+        }
+
+        if ($this->api_source
+            && in_array($type, ['credit', 'collection'], true)
+            && in_array($method, ['credit', 'collection'], true)
+            && $transactionType === 'payment') {
+            return 'Collection';
+        }
+
+        if ($type !== '') {
+            return ucfirst($type);
+        }
+
+        if ($method !== '') {
+            return ucfirst($method);
+        }
+
+        return $transactionType !== '' ? ucfirst($transactionType) : 'Unknown';
+    }
+
+    protected static function booted(): void
+    {
+        static::updated(function (TransactionHistory $transaction) {
+            if (! $transaction->wasChanged('status') || ! $transaction->api_source) {
+                return;
+            }
+
+            $status = strtolower((string) $transaction->status);
+            $type = in_array(strtolower((string) $transaction->type), ['credit', 'collection'], true)
+                ? 'COLLECTION'
+                : 'PAYOUT';
+            $mode = $transaction->mode ?: 'live';
+            $transactionId = $transaction->id;
+            $event = match ($status) {
+                'success', 'successful' => 'transaction.success',
+                'failed', 'declined' => 'transaction.failed',
+                'pending' => 'transaction.pending',
+                default => 'transaction.status_updated',
+            };
+
+            DB::afterCommit(function () use ($transactionId, $type, $mode, $event) {
+                $freshTransaction = TransactionHistory::find($transactionId);
+                if ($freshTransaction) {
+                    app(\App\Services\BusinessApiWebhookService::class)
+                        ->dispatch($freshTransaction, $type, $mode, $event);
+                }
+            });
+        });
+    }
 
     public function user()
     {

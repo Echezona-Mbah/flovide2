@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Bank;
+use App\Models\MainBank;
+use Illuminate\Support\Facades\Schema;
 
 class BankCodeResolver
 {
@@ -32,12 +34,31 @@ class BankCodeResolver
             : null;
     }
 
+    public function forFlovideCode(string $provider, string $currency, string $code): ?Bank
+    {
+        return Bank::where('provider', $provider)
+            ->where('currency', strtoupper($currency))
+            ->where('flovide_code', $code)
+            ->first();
+    }
+
     public function toFlovideCode(string $currency, string $code, ?string $savedProvider = null): ?string
     {
+        if (Schema::hasTable('mainbanks')) {
+            $mainBankCode = MainBank::where('currency', strtoupper($currency))
+                ->where('flovide_code', $code)
+                ->value('flovide_code');
+
+            if ($mainBankCode !== null) {
+                return (string) $mainBankCode;
+            }
+        }
+
         $query = Bank::where('currency', strtoupper($currency))
             ->whereNotNull('flovide_code')
             ->where(fn ($q) => $q->where('flovide_code', $code)
                 ->orWhere('bank_code', $code)
+                ->orWhere('bank_nibss_code', $code)
                 ->orWhere('sort_code', $code));
 
         // Prefer the provider the beneficiary was saved under (avoids short-code collisions)
@@ -51,6 +72,11 @@ class BankCodeResolver
     /** True once a currency has been through banks:link-flovide-codes. */
     public function isLinked(string $currency): bool
     {
+        if (Schema::hasTable('mainbanks')
+            && MainBank::where('currency', strtoupper($currency))->exists()) {
+            return true;
+        }
+
         return Bank::where('currency', strtoupper($currency))->whereNotNull('flovide_code')->exists();
     }
 
@@ -59,6 +85,7 @@ class BankCodeResolver
         return Bank::where('currency', strtoupper($currency))
             ->where(fn ($q) => $q->where('flovide_code', $code)
                 ->orWhere('bank_code', $code)
+                ->orWhere('bank_nibss_code', $code)
                 ->orWhere('sort_code', $code))
             // if several providers have this bank, prefer the live provider's row
             ->when($preferProvider, fn ($q) => $q->orderByRaw('provider = ? desc', [$preferProvider]))

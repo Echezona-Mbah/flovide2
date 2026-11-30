@@ -21,8 +21,8 @@ class CollectionController extends Controller
  * @OA\Post(
  *     path="/api/v1/collections/interac",
  *     tags={"Collections"},
- *     summary="Initiate Interac collection (top-up)",
- *     description="Sends an Interac Auto Deposit money request to the payer's email, crediting the account's CAD wallet once approved.",
+ *     summary="Create a Flovide Interac collection",
+ *     description="Creates a CAD collection request in one API call. Flovide returns payment instructions and credits the CAD wallet after payment confirmation.",
  *     @OA\Parameter(
  *         name="X-Public-Key",
  *         in="header",
@@ -40,7 +40,11 @@ class CollectionController extends Controller
  *     @OA\Response(response=422, description="Validation error")
  * )
  */
-public function collectInterac(Request $request, BlaaizService $blaaiz)
+public function collectInterac(
+    Request $request,
+    BlaaizService $blaaiz,
+    \App\Services\CadInteracCollectionService $collections
+)
 {
     $user = $this->resolveKeyUser($request);
 
@@ -173,24 +177,13 @@ public function collectInterac(Request $request, BlaaizService $blaaiz)
         'net_amount'   => $netAmount,
     ]);
 
-    if ($amount <= $platformFee) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Amount must be greater than the platform fee of ' . number_format($platformFee, 2) . ' CAD.',
-            'code'    => 'AMOUNT_BELOW_FEE',
-            'data'    => [
-                'amount'       => $amount,
-                'platform_fee' => $platformFee,
-            ],
-        ], 422);
-    }
-
     // ── Test mode: skip Blaaiz, simulate success ────────────────────────
     if ($mode === 'test') {
         $transaction = TransactionHistory::create([
             'user_id'           => $ownerId,
             'balance_id'        => $balance->id,
             'mode'              => 'test',
+            'api_source'        => true,
             'payment_provider'  => 'interac',
             'transaction_type'  => 'payment',
             'method'            => 'credit',
@@ -207,6 +200,8 @@ public function collectInterac(Request $request, BlaaizService $blaaiz)
             'order_id'          => 'TEST_' . Str::uuid(),
         ]);
 
+        app(\App\Services\BusinessApiWebhookService::class)->dispatch($transaction, 'COLLECTION', $mode);
+
         return response()->json([
             'success' => true,
             'message' => 'Test Interac collection created successfully.',
@@ -214,6 +209,124 @@ public function collectInterac(Request $request, BlaaizService $blaaiz)
             'mode'    => 'test',
             'data'    => $this->txData($transaction->id),
         ], 200);
+    }
+
+    $provider = $collections->resolveProvider();
+    if (!$provider) {
+        app(\App\Services\ProviderErrorReporter::class)->report(
+            'CAD Interac collection',
+            'Provider routing',
+            'COLLECTION_PROVIDER_DISABLED',
+            [
+                'account_type' => 'business',
+                'account_id' => $ownerId,
+                'business_email' => $owner->email,
+                'payer_email' => $validated['email'],
+                'amount' => $amount,
+                'currency' => 'CAD',
+                'mode' => $mode,
+            ]
+        );
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Flovide CAD collections are temporarily unavailable.',
+            'code' => 'COLLECTION_UNAVAILABLE',
+            'data' => null,
+        ], 422);
+    }
+
+    if ($provider->key === 'swappr') {
+        $depositEmail = $collections->swapprRecipientEmail();
+        if (!$depositEmail) {
+            app(\App\Services\ProviderErrorReporter::class)->report(
+                'Swappr',
+                'CAD Interac collection',
+                'SWAPPR_COLLECTION_NOT_CONFIGURED',
+                [
+                    'account_type' => 'business',
+                    'account_id' => $ownerId,
+                    'business_email' => $owner->email,
+                    'payer_email' => $validated['email'],
+                    'amount' => $amount,
+                    'currency' => 'CAD',
+                    'mode' => $mode,
+                    'required_setting' => 'SWAPPR_CAD_INTERAC_EMAIL',
+                ]
+            );
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Flovide could not prepare this CAD collection. Please contact the business.',
+                'code' => 'COLLECTION_UNAVAILABLE',
+                'data' => null,
+            ], 503);
+        }
+
+        $platformFee = 0;
+        $netAmount = $amount;
+        $reference = $collections->newReference();
+        $transaction = TransactionHistory::create([
+            'user_id' => $ownerId,
+            'balance_id' => $balance->id,
+            'mode' => 'live',
+            'api_source' => true,
+            'payment_provider' => 'swappr',
+            'transaction_type' => 'payment',
+            'method' => 'credit',
+            'type' => 'credit',
+            'payment_method' => 'manual_interac',
+            'sender' => $validated['email'],
+            'amount' => $amount,
+            'fees' => $platformFee,
+            'recipient_amount' => $netAmount,
+            'currency' => 'CAD',
+            'status' => 'pending',
+            'reference' => $reference,
+            'payment_reference' => $reference,
+        ]);
+
+        app(\App\Services\BusinessApiWebhookService::class)->dispatch($transaction, 'COLLECTION', $mode);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Flovide has prepared your CAD collection. Follow the payment instructions and include the reference so the payment can be matched and your wallet credited after confirmation.',
+            'code' => 'FLOVIDE_COLLECTION_PENDING',
+            'mode' => 'live',
+            'data' => [
+                'transaction_id' => $transaction->id,
+                'provider' => 'Flovide',
+                'reference' => $reference,
+                'deposit_email' => $depositEmail,
+                'amount' => $amount,
+                'fees' => $platformFee,
+                'net_amount' => $netAmount,
+                'currency' => 'CAD',
+                'status' => 'pending',
+                'automatic_credit' => true,
+            ],
+        ], 200);
+    }
+
+    if ($amount <= $platformFee) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Amount must be greater than the platform fee of ' . number_format($platformFee, 2) . ' CAD.',
+            'code'    => 'AMOUNT_BELOW_FEE',
+            'data'    => [
+                'amount'       => $amount,
+                'platform_fee' => $platformFee,
+            ],
+        ], 422);
+    }
+
+    if ($provider->key !== 'blaaiz_interac') {
+        return response()->json([
+            'success' => false,
+            'message' => 'Flovide CAD collections are temporarily unavailable.',
+            'code' => 'COLLECTION_UNAVAILABLE',
+            'data' => null,
+        ], 422);
     }
 
     // ── Live: call Blaaiz ────────────────────────────────────────────────
@@ -233,11 +346,28 @@ public function collectInterac(Request $request, BlaaizService $blaaiz)
             ?? $response['data']['error_description']
             ?? 'Interac request failed. Please try again.';
 
+        app(\App\Services\ProviderErrorReporter::class)->report(
+            $provider->name,
+            'CAD Interac collection request',
+            'INTERAC_REQUEST_FAILED',
+            [
+                'account_type' => 'business',
+                'account_id' => $ownerId,
+                'business_email' => $owner->email,
+                'payer_email' => $validated['email'],
+                'amount' => $amount,
+                'currency' => 'CAD',
+                'mode' => $mode,
+                'provider_status' => $response['status'] ?? null,
+                'provider_message' => $errorMsg,
+            ]
+        );
+
         return response()->json([
             'success' => false,
-            'message' => $errorMsg,
+            'message' => 'We could not start this Interac collection. Please try again later or contact the business.',
             'code'    => 'INTERAC_REQUEST_FAILED',
-            'data'    => $response['data'] ?? null,
+            'data'    => null,
         ], $response['status']);
     }
 
@@ -247,6 +377,7 @@ public function collectInterac(Request $request, BlaaizService $blaaiz)
         'user_id'           => $ownerId,
         'balance_id'        => $balance->id,
         'mode'              => 'live',
+        'api_source'        => true,
         'payment_provider'  => 'interac',
         'transaction_type'  => 'payment',
         'method'            => 'credit',
@@ -264,9 +395,11 @@ public function collectInterac(Request $request, BlaaizService $blaaiz)
         'order_id'          => $responseData['transaction_id']  ?? null,
     ]);
 
+    app(\App\Services\BusinessApiWebhookService::class)->dispatch($transaction, 'COLLECTION', $mode);
+
     return response()->json([
         'success' => true,
-        'message' => $responseData['message'] ?? 'Interac collection request sent successfully.',
+        'message' => 'Flovide collection request created. The payer can complete payment from the request sent to their email.',
         'code'    => 'INTERAC_COLLECTION_INITIATED',
         'mode'    => 'live',
         'data'    => [

@@ -21,7 +21,11 @@ class AddMoneyController extends Controller
     // ── Interac ──────────────────────────────────────────────────────────────
 
 
-    public function topupWithInteracc(Request $request, BlaaizService $blaaiz)
+    public function topupWithInteracc(
+        Request $request,
+        BlaaizService $blaaiz,
+        \App\Services\CadInteracCollectionService $collections
+    )
 {
     //dd('sssssss');
     Log::info('[Interac Personal] Request received', $request->all());
@@ -129,19 +133,6 @@ class AddMoneyController extends Controller
     $platformFee = (float) $currencyRow->collection_fee;
     $netAmount   = round($amount - $platformFee, 2);
 
-    if ($amount <= $platformFee) {
-        $msg = "Amount must be greater than the platform fee of " . number_format($platformFee, 2) . " {$currency}.";
-        return response()->json([
-            'success' => false,
-            'message' => $msg,
-            'code'    => 'AMOUNT_BELOW_FEE',
-            'data'    => [
-                'amount'       => $amount,
-                'platform_fee' => $platformFee,
-            ],
-        ], 422);
-    }
-
     Log::info('[Interac Personal] Fee computed', [
         'amount'       => $amount,
         'platform_fee' => $platformFee,
@@ -156,6 +147,120 @@ class AddMoneyController extends Controller
                     : back()->withInput()->with('error', $msg);
             }
         }
+
+    $provider = $collections->resolveProvider();
+    if (!$provider) {
+        return response()->json([
+            'success' => false,
+            'message' => 'No CAD Interac collection provider is enabled.',
+            'code' => 'COLLECTION_PROVIDER_DISABLED',
+            'data' => null,
+        ], 422);
+    }
+
+    if ($provider->key === 'swappr') {
+        if (strtolower((string) $balance->mode) === 'test') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Swappr shared-address collections are for live CAD wallets only. Use the sandbox funding simulator to test.',
+                'code' => 'SWAPPR_COLLECTION_LIVE_ONLY',
+                'data' => null,
+            ], 422);
+        }
+
+        $depositEmail = $collections->swapprRecipientEmail();
+        if (!$depositEmail) {
+            app(\App\Services\ProviderErrorReporter::class)->report(
+                'Swappr',
+                'CAD Interac collection',
+                'SWAPPR_COLLECTION_NOT_CONFIGURED',
+                [
+                    'account_type' => 'personal',
+                    'account_id' => $personal->id,
+                    'account_email' => $personal->email,
+                    'payer_email' => $request->email,
+                    'amount' => $amount,
+                    'currency' => 'CAD',
+                    'mode' => $balance->mode ?: 'live',
+                    'required_setting' => 'SWAPPR_CAD_INTERAC_EMAIL',
+                ]
+            );
+
+            return response()->json([
+                'success' => false,
+                'message' => 'The Interac collection email is not registered with our provider yet. Please contact the business.',
+                'code' => 'SWAPPR_COLLECTION_NOT_CONFIGURED',
+                'data' => null,
+            ], 503);
+        }
+
+        $platformFee = 0;
+        $netAmount = $amount;
+        $reference = $collections->newReference();
+        $transaction = TransactionHistory::create([
+            'personal_id' => $personal->id,
+            'balance_id' => $balance->id,
+            'payment_provider' => 'swappr',
+            'transaction_type' => 'payment',
+            'method' => 'credit',
+            'type' => 'credit',
+            'payment_method' => 'manual_interac',
+            'sender' => $request->email,
+            'amount' => $amount,
+            'fees' => $platformFee,
+            'recipient_amount' => $netAmount,
+            'currency' => $balance->currency,
+            'status' => 'pending',
+            'reference' => $reference,
+            'payment_reference' => $reference,
+            'mode' => $balance->mode ?: 'live',
+        ]);
+
+        $personal->notify(new GeneralNotification(
+            'Swappr Interac Deposit Instructions',
+            "Send {$amount} {$balance->currency} to {$depositEmail} and include reference {$reference} in the transfer message. Swappr will notify Flovide when it settles; unmatched transfers remain pending for admin verification."
+        ));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Send the Interac e-Transfer to the address below and include the reference in the transfer message. Swappr will notify Flovide when it settles; unmatched transfers remain pending for admin verification.',
+            'code' => 'SWAPPR_COLLECTION_PENDING_WEBHOOK',
+            'data' => [
+                'transaction_id' => $transaction->id,
+                'provider' => 'swappr',
+                'reference' => $reference,
+                'deposit_email' => $depositEmail,
+                'amount' => $amount,
+                'currency' => $balance->currency,
+                'fees' => $platformFee,
+                'recipient_amount' => $netAmount,
+                'status' => 'pending',
+                'automatic_credit' => true,
+            ],
+        ], 200);
+    }
+
+    if ($amount <= $platformFee) {
+        $msg = "Amount must be greater than the platform fee of " . number_format($platformFee, 2) . " {$currency}.";
+        return response()->json([
+            'success' => false,
+            'message' => $msg,
+            'code'    => 'AMOUNT_BELOW_FEE',
+            'data'    => [
+                'amount'       => $amount,
+                'platform_fee' => $platformFee,
+            ],
+        ], 422);
+    }
+
+    if ($provider->key !== 'blaaiz_interac') {
+        return response()->json([
+            'success' => false,
+            'message' => "The selected provider {$provider->name} does not support CAD Interac collections.",
+            'code' => 'COLLECTION_PROVIDER_UNSUPPORTED',
+            'data' => null,
+        ], 422);
+    }
 
     $payload = [
         'email'  => $request->email,
@@ -175,11 +280,28 @@ class AddMoneyController extends Controller
             ?? $response['data']['error_description']
             ?? 'Interac request failed. Please try again.';
 
+        app(\App\Services\ProviderErrorReporter::class)->report(
+            'Blaaiz',
+            'CAD Interac collection request',
+            'INTERAC_REQUEST_FAILED',
+            [
+                'account_type' => 'personal',
+                'account_id' => $personal->id,
+                'account_email' => $personal->email,
+                'payer_email' => $request->email,
+                'amount' => $amount,
+                'currency' => 'CAD',
+                'mode' => $balance->mode ?: 'live',
+                'provider_status' => $response['status'] ?? null,
+                'provider_message' => $errorMsg,
+            ]
+        );
+
         return response()->json([
             'success' => false,
-            'message' => $errorMsg,
+            'message' => 'We could not start this Interac collection. Please try again later or contact the business.',
             'code'    => 'INTERAC_REQUEST_FAILED',
-            'data'    => $response['data'] ?? null,
+            'data'    => null,
         ], $response['status']);
     }
 
