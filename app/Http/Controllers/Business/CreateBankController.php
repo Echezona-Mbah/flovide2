@@ -1109,6 +1109,7 @@ public function saveInteracAutoDepositEmail(Request $request, $id)
     }
 
     $validated = $validator->validated();
+    $validated['email'] = strtolower(trim($validated['email']));
     $mode = $request->input('mode', session('mode', 'live'));
 
     $balance = Balance::where('id', $id)
@@ -1132,16 +1133,15 @@ public function saveInteracAutoDepositEmail(Request $request, $id)
         ], 422);
     }
 
-    $exists = \App\Models\InteracAutoDeposit::where('balance_id', $balance->id)
-        ->where('email', $validated['email'])
+    $exists = \App\Models\InteracAutoDeposit::whereRaw('LOWER(email) = ?', [$validated['email']])
         ->exists();
 
     if ($exists) {
         return $respond([
             'success' => false,
-            'message' => 'This email is already registered for this wallet.',
+            'message' => 'This email is already registered for an Interac Auto Deposit destination.',
             'code' => 'DUPLICATE_EMAIL',
-        ], 422, ['email' => 'This email is already registered for this wallet.']);
+        ], 422, ['email' => 'This email is already registered for an Interac Auto Deposit destination.']);
     }
 
     $autoDeposit = \App\Models\InteracAutoDeposit::create([

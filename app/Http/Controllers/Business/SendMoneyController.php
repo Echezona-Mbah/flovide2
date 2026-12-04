@@ -27,7 +27,6 @@ use App\Models\WebhookSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Hash;
 use App\Notifications\GeneralNotification;
 use App\Services\FirebaseNotificationService;
 use App\Services\ProviderRoutingService;
@@ -109,7 +108,6 @@ class SendMoneyController extends Controller
             'interac_first_name' => 'nullable|string',
             'interac_last_name'  => 'nullable|string',
             'promo_code'         => 'nullable|string|max:50',
-            'transaction_pin'    => 'required|digits:4',
             'mode'               => 'nullable|in:test,live',
             ...SwapprService::senderInformationValidationRules(),
         ]);
@@ -153,58 +151,6 @@ class SendMoneyController extends Controller
                 ], 403)
                 : back()->withInput()->with('error', $msg);
         }
-
-        // ── Transaction PIN verification ────────────────────────────────────────
-        if (empty($owner->transaction_pin)) {
-            $msg = 'You have not set a transaction PIN yet. Please set one to continue.';
-            return $isApi
-                ? response()->json(['success' => false, 'message' => $msg, 'code' => 'PIN_NOT_SET', 'data' => null], 422)
-                : back()->withInput()->with('error', $msg);
-        }
-
-        if ($owner->transaction_pin_locked_until && now()->lt($owner->transaction_pin_locked_until)) {
-            $msg = 'Too many incorrect PIN attempts. Try again after ' . $owner->transaction_pin_locked_until->diffForHumans();
-            Log::warning('[Transaction PIN] Business locked out', ['owner_id' => $owner->id]);
-            return $isApi
-                ? response()->json(['success' => false, 'message' => $msg, 'code' => 'PIN_LOCKED', 'data' => null], 423)
-                : back()->withInput()->with('error', $msg);
-        }
-
-        $pinIsValid = Hash::check($request->transaction_pin, $owner->transaction_pin);
-
-        if (!$pinIsValid) {
-            $owner->transaction_pin_attempts += 1;
-
-            if ($owner->transaction_pin_attempts >= 5) {
-                $owner->transaction_pin_locked_until = now()->addMinutes(15);
-                $owner->transaction_pin_attempts = 0;
-            }
-
-            $owner->save();
-
-            Log::warning('[Transaction PIN] Business incorrect pin', [
-                'owner_id' => $owner->id,
-                'attempts' => $owner->transaction_pin_attempts,
-            ]);
-
-            $msg = 'Incorrect transaction PIN.';
-            return $isApi
-                ? response()->json(['success' => false, 'message' => $msg, 'code' => 'PIN_INCORRECT', 'data' => null], 422)
-                : back()->withInput()->with('error', $msg);
-        }
-
-        if ($owner->transaction_pin_attempts > 0 || $owner->transaction_pin_locked_until) {
-            $owner->transaction_pin_attempts = 0;
-            $owner->transaction_pin_locked_until = null;
-        }
-
-        // ── Auto-upgrade old high-cost hashes to the current (faster) cost ──────
-        if (Hash::needsRehash($owner->transaction_pin)) {
-            $owner->transaction_pin = Hash::make($request->transaction_pin);
-            Log::info('[Transaction PIN] Business rehashed to current cost factor', ['owner_id' => $owner->id]);
-        }
-
-        $owner->save();
 
      
 

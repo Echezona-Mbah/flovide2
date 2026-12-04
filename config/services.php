@@ -54,6 +54,7 @@ return [
 
     'blaaiz' => [
         'base_url' => env('BLAAIZ_BASE_URL', env('BLAAIZ_API_URL', 'https://api-dev.blaaiz.com')),
+        'flovide_collection_email' => env('BLAAIZ_FLOVIDE_COLLECTION_EMAIL', 'payments@flovide.com'),
         'client_id' => env('BLAAIZ_CLIENT_ID'),
         'client_secret' => env('BLAAIZ_CLIENT_SECRET'),
         'oauth_scope' => env('BLAAIZ_OAUTH_SCOPE', env('BLAAIZ_SCOPES', '')),

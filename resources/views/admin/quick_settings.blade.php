@@ -111,6 +111,18 @@
                     <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
                 </a>
 
+                <a href="{{ route('admin.payment-providers.index') }}"
+                class="flex items-center gap-4 border-t border-gray-100 px-4 py-4 active:bg-gray-50">
+                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                        <i class="fa-solid fa-server"></i>
+                    </div>
+                    <div class="flex-1">
+                        <span class="text-sm font-semibold text-gray-900">Payment Providers</span>
+                        <p class="text-xs text-gray-500">Manage payment integrations</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
+                </a>
+
             </div>
         </div>
 
@@ -182,6 +194,18 @@
                     <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
                 </a>
 
+                <a href="{{ route('admin.employee-management') }}"
+                class="flex items-center gap-4 border-t border-gray-100 px-4 py-4 active:bg-gray-50">
+                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-600">
+                        <i class="fa-solid fa-user-gear"></i>
+                    </div>
+                    <div class="flex-1">
+                        <span class="text-sm font-semibold text-gray-900">Employee Management</span>
+                        <p class="text-xs text-gray-500">Manage admin team access</p>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
+                </a>
+
             </div>
         </div>
 
@@ -220,6 +244,18 @@
                         Contact Requests
                     </span>
 
+                    <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
+                </a>
+
+                <a href="{{ route('admin.bank-account-requests') }}"
+                class="flex items-center gap-4 border-b border-gray-100 px-4 py-4 active:bg-gray-50">
+                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                        <i class="fa-solid fa-building-columns"></i>
+                    </div>
+                    <div class="flex-1">
+                        <span class="text-sm font-semibold text-gray-900">Bank Account Requests</span>
+                        <p class="text-xs text-gray-500">Review bank account requests</p>
+                    </div>
                     <i class="fa-solid fa-chevron-right text-xs text-gray-400"></i>
                 </a>
 

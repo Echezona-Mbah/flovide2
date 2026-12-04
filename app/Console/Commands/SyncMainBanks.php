@@ -22,6 +22,7 @@ class SyncMainBanks extends Command
             ->whereNotNull('currency')
             ->where('currency', '!=', '')
             ->when($currency !== '', fn ($query) => $query->where('currency', $currency))
+            ->orderBy('id')
             ->get();
 
         if ($banks->isEmpty()) {
@@ -49,18 +50,11 @@ class SyncMainBanks extends Command
 
         $codeOwners = [];
         foreach ($groups as $identity => $group) {
-            $codes = $group->pluck('flovide_code')
-                ->filter(fn ($code) => filled($code))
-                ->map(fn ($code) => (string) $code)
-                ->unique();
             $mainBank = $mainBanks->get($identity);
+            $preferredCode = $this->preferredCode($group, $mainBank);
 
-            if ($mainBank) {
-                $codes->push((string) $mainBank->flovide_code);
-            }
-
-            foreach ($codes->unique() as $code) {
-                $codeOwners[strtoupper((string) $group->first()->currency).'|'.$code][$identity] = true;
+            if ($preferredCode !== null) {
+                $codeOwners[strtoupper((string) $group->first()->currency).'|'.$preferredCode][$identity] = true;
             }
         }
 
@@ -85,49 +79,29 @@ class SyncMainBanks extends Command
             }
 
             $mainBank = $mainBanks->get($identity);
-            $existingCodes = $group->pluck('flovide_code')
-                ->filter(fn ($code) => filled($code))
-                ->map(fn ($code) => (string) $code)
-                ->merge($mainBank ? [(string) $mainBank->flovide_code] : [])
-                ->unique()
-                ->values();
-
-            if ($existingCodes->count() > 1) {
-                $conflicts[] = [
-                    $group->first()->currency,
-                    $group->first()->name,
-                    $existingCodes->implode(', '),
-                ];
-
-                continue;
-            }
-
-            $existingCode = $existingCodes->first();
+            $existingCode = $this->preferredCode($group, $mainBank);
             if ($existingCode !== null) {
                 $codeOwnerCount = count(
                     $codeOwners[strtoupper((string) $group->first()->currency).'|'.$existingCode] ?? []
-                );
-                $isScopedProviderGroup = $provider !== '' && $group->contains(
-                    fn (Bank $bank) => strtolower((string) $bank->provider) === $provider
                 );
                 $codeIsUsedByAnotherMainBank = MainBank::where('currency', strtoupper((string) $group->first()->currency))
                     ->where('flovide_code', $existingCode)
                     ->when($mainBank, fn ($query) => $query->where('id', '!=', $mainBank->id))
                     ->exists();
 
-                if ($codeOwnerCount > 1 && (! $isScopedProviderGroup || $codeIsUsedByAnotherMainBank)) {
+                if ($codeOwnerCount > 1 && (! $mainBank || $codeIsUsedByAnotherMainBank)) {
                     $conflicts[] = [
                         $group->first()->currency,
                         $group->first()->name,
                         $existingCode,
                     ];
 
-                    continue;
+                    $existingCode = null;
                 }
             }
 
-            if ($existingCodes->count() === 1) {
-                $code = $existingCodes->first();
+            if ($existingCode !== null) {
+                $code = $existingCode;
             } else {
                 do {
                     $code = str_pad((string) $nextNumber++, 3, '0', STR_PAD_LEFT);
@@ -160,8 +134,8 @@ class SyncMainBanks extends Command
         );
 
         if ($conflicts) {
-            $this->warn('Banks with conflicting existing Flovide codes were skipped.');
-            $this->table(['Currency', 'Bank', 'Existing codes'], $conflicts);
+            $this->warn('Duplicate Flovide codes across different banks were resolved by assigning a fresh code to one bank.');
+            $this->table(['Currency', 'Bank', 'Previous shared code'], $conflicts);
         }
 
         if ($this->option('dry-run')) {
@@ -184,9 +158,8 @@ class SyncMainBanks extends Command
                 }
 
                 $update['banks']
-                    ->filter(fn (Bank $bank) => blank($bank->flovide_code))
+                    ->filter(fn (Bank $bank) => (string) $bank->flovide_code !== $update['code'])
                     ->each(fn (Bank $bank) => Bank::whereKey($bank->getKey())
-                        ->where(fn ($query) => $query->whereNull('flovide_code')->orWhere('flovide_code', ''))
                         ->update(['flovide_code' => $update['code']]));
             }
         });
@@ -212,5 +185,18 @@ class SyncMainBanks extends Command
         $name = preg_replace('/\b(plc|limited|ltd)\b/', ' ', $name);
 
         return preg_replace('/[^a-z0-9]+/', '', $name);
+    }
+
+    private function preferredCode($group, ?MainBank $mainBank): ?string
+    {
+        if ($mainBank && filled($mainBank->flovide_code)) {
+            return (string) $mainBank->flovide_code;
+        }
+
+        $code = $group->sortBy('id')
+            ->pluck('flovide_code')
+            ->first(fn ($code) => filled($code));
+
+        return $code === null ? null : (string) $code;
     }
 }

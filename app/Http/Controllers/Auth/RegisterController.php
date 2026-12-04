@@ -216,8 +216,6 @@ public function registerUser(Request $request)
 
     $token = $user->createToken('api-token')->plainTextToken;
     event(new UserRegistered($user));
-
-    Mail::to($user->email)->send(new RegisterOtpMail($otp, $user));
     $this->notifyAdmins($user, 'business'); 
 
 
@@ -615,8 +613,6 @@ public function registerUser(Request $request)
 
         $token = $user->createToken('personal-api-token')->plainTextToken;
         event(new UserRegistered($user));
-
-        Mail::to($user->email)->send(new RegisterOtpMail($otp, $user));
         $this->notifyAdmins($user, 'personal');   // <-- add this
 
         return response()->json([

@@ -417,25 +417,6 @@
               <span id="cfmReceive" class="font-black text-emerald-700 text-lg"></span>
             </div>
 
-            <!-- Transaction PIN -->
-            <div>
-              <label for="pinInput" class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 block">
-                Transaction PIN
-              </label>
-              <input
-                type="password"
-                id="pinInput"
-                name="transaction_pin"
-                maxlength="4"
-                inputmode="numeric"
-                pattern="\d*"
-                autocomplete="off"
-                class="w-full text-center tracking-[0.6em] text-lg px-4 py-3 rounded-2xl border-2 border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-300 focus:border-sky-400 transition"
-                placeholder="••••"
-              />
-              <p id="pinError" class="text-xs text-red-500 mt-1 hidden"></p>
-            </div>
-
             <button type="submit"
               class="w-full bg-gradient-to-r from-emerald-500 to-green-600 text-white font-bold py-3.5 rounded-2xl hover:opacity-90 transition flex items-center justify-center gap-2">
               <i class="fas fa-check-circle"></i> Confirm & Send
@@ -853,34 +834,12 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("interacLastNameInput").value  = selectedBeneficiary.dataset.interacLastName  || "";
     document.getElementById("promoCodeInput").value        = promoApplied ? promoCode : "";
 
-    // Reset PIN field each time the confirm modal opens
-    document.getElementById("pinInput").value = "";
-    document.getElementById("pinError").classList.add("hidden");
-
     document.getElementById("confirmModal").classList.remove("hidden");
     document.getElementById("confirmModal").classList.add("flex");
   });
 
   // ── PIN input: digits only ─────────────────────────────────────────────
-  document.getElementById("pinInput")?.addEventListener("input", function () {
-    this.value = this.value.replace(/\D/g, "").slice(0, 4);
-    document.getElementById("pinError").classList.add("hidden");
-  });
-
   // ── Validate transaction PIN before submitting the transfer ────────────
-  document.getElementById("sendMoneyForm")?.addEventListener("submit", function (e) {
-    const pinInput = document.getElementById("pinInput");
-    const pinError = document.getElementById("pinError");
-    const pin      = pinInput.value.trim();
-
-    if (!/^\d{4}$/.test(pin)) {
-      e.preventDefault();
-      pinError.textContent = "Enter your 4-digit transaction PIN.";
-      pinError.classList.remove("hidden");
-      pinInput.focus();
-    }
-  });
-
   // ── Sidebar ───────────────────────────────────────────────────────────────
   const sidebar = document.getElementById('sidebar');
   const openBtn = document.getElementById('openSidebarBtn');

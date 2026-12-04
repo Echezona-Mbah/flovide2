@@ -12,12 +12,7 @@ use Illuminate\Support\Str;
 
 class BusinessApiWebhookService
 {
-    public function dispatch(
-        TransactionHistory $transaction,
-        string $type,
-        string $mode,
-        ?string $eventTypeOverride = null
-    ): ?BusinessWebhookLog
+    public function dispatch(TransactionHistory $transaction,string $type,string $mode, ?string $eventTypeOverride = null): ?BusinessWebhookLog
     {
         $type = strtoupper($type);
         $mode = strtolower($mode);
