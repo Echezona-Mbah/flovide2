@@ -479,154 +479,154 @@ Route::group(['middleware' => ['auth:sanctum', 'business.session']], function ()
         Route::prefix('personal')->group(function () {
 
 
+            
+            Route::get('/kyc/token', [PersonalComplianceController::class,'getSumsubToken']);
+            Route::post('/kyc/webhook', [PersonalComplianceController ::class,'handle']);
+            Route::post('/nin', [PersonalComplianceController ::class,'handleNin']);
+            Route::get('/compliance/status', [PersonalComplianceController::class, 'status']);
+            Route::post('/bvn', [PersonalComplianceController::class, 'handleBvn']);
+            // Route::post('/personal-complianceNin', [ComplianceController::class, 'handleNin']);
+
+
+            Route::get('/personal-beneficias', [PersonalAddBeneficiariesController::class, 'index']);
+            Route::post('/personal-add-baneficia', [PersonalAddBeneficiariesController::class, 'store']);
+            Route::put('/personal-beneficias/{id}', [PersonalAddBeneficiariesController::class, 'update'])->name('beneficias.update'); 
+            Route::delete('/personal-beneficias/{id}', [PersonalAddBeneficiariesController::class, 'destroy']);
+            Route::post('/personal-fetchBanks', [PersonalAddBeneficiariesController::class, 'fetchBanks']);
+            Route::post('/personal-validate-account', [PersonalAddBeneficiariesController::class, 'validateRecipient']);
+            Route::get('/personal-fetchcountrylist', [PersonalAddBeneficiariesController::class, 'fetchcountrylist']);
+            Route::get('personal-beneficia/all', [PersonalAddBeneficiariesController::class, 'allBeneficia']);
+
+
+            // Virtual Account
+            Route::get('/personal-virtualCard', [PersonalVirtualAccountController::class, 'index']);
+            Route::post('personal-virtualCard', [PersonalVirtualAccountController::class, 'createVirtualAccount']);
+            Route::get('/personal-allvirtualcard', [PersonalVirtualAccountController::class, 'allvirtualcard']);
+            Route::get('/personal-virtualcard/{id}', [PersonalVirtualAccountController::class, 'showVirtualCard']);
+            Route::delete('/personal-virtualCard/{id}', [PersonalVirtualAccountController::class, 'destroy'])->name('virtualCard.destroy');
+
+
+
+            // api routes for DSTV details
+            Route::get('/personal-Dstvvariations', [PersonalBillPaymentController::class, 'getVariations']);
+            Route::post('/personal-Dstvverify', [PersonalBillPaymentController::class, 'verify']);
+            Route::post('/personal-Dstvpay', [PersonalBillPaymentController::class, 'handleDstv']);
+            Route::get('/personal-billhistory', [PersonalBillPaymentController::class, 'getUserBillPayments']);
+
+
+            // Elecricity
+            Route::get('/personal-electricityvariations', [PersonalBillPaymentController::class, 'getElectricityVariations']);
+            Route::post('/personal-electricity_verify', [PersonalBillPaymentController::class, 'verifyElectricity']);
+            Route::post('/personal-electricitypay', [PersonalBillPaymentController::class, 'handleElectricity']);
+            // DATA
+            Route::get('/personal-service_id', [PersonalBillPaymentController::class, 'getDataServiceId']);
+            Route::post('/personal-date_variations', [PersonalBillPaymentController::class, 'getDateVariations']);
+            Route::post('/personal-dataypay', [PersonalBillPaymentController::class, 'handleData']);
+
+            // api routes for Balance details
+            Route::get('/personal-balances', [PersonalCreateBankController::class, 'index']);
+            Route::get('/personal-singlebalances', [PersonalCreateBankController::class, 'create']);
+            Route::post('/personal-createBalance', [PersonalCreateBankController::class, 'createBalance']);
+            Route::post('/personal-update_balance', [PersonalCreateBankController::class, 'UpdateBalance']);
+            Route::get('/personal-total-balance', [PersonalCreateBankController::class, 'getUserTotalBalance']);
+            Route::get('/personal-dashboardapi', [PersonalCreateBankController::class, 'dashboardapi']);
+            Route::get('/personal-balances/{id}/statement', [PersonalCreateBankController::class, 'statement']);
+            Route::post('/personal-interac/autodeposit/initiate', [BlaaizController::class, 'initiateAutoDepositPersonal']);
+
+
+            //request bank account api route 
+            Route::post('/personal-bank-account-request', [PersonalCreateBankController::class, 'store']);
+
+
+            //payouts 
+            Route::post('/bank-account', [PersonaladdBankAccountController::class, 'store']);
+            Route::post('/validate-payout-account-name', [PersonaladdBankAccountController::class, 'validatePayoutAccountName']);
+            Route::get('/show-bank-accounts', [PersonaladdBankAccountController::class, 'payouts']);
+            Route::get('/bank-account/{id}', [PersonaladdBankAccountController::class, 'edit']);
+            Route::get('/fetchBanks', [PersonaladdBankAccountController::class, 'fetchlocalBanks']);
+            Route::post('/payout/{id}/set-default', [PersonaladdBankAccountController::class, 'setDefault']);
+            Route::delete('/delete-account/{id}', [PersonaladdBankAccountController::class, 'destroy']);
+            Route::delete('/delete-accounts', [PersonaladdBankAccountController::class, 'destroyAll']);
+            // Route::put('/bankAccount/{id}', [PersonaladdBankAccountController::class, 'update']);
+
+            //subaccount
+            Route::get('/subaccount', [PersonalSubAccountController::class, 'subaccount']);
+            Route::get('/show-subaccount/{id}', [PersonalSubAccountController::class, 'edit']);
+            Route::get('/show-subaccounts', [PersonalSubAccountController::class, 'show']);
+            Route::get('/fetchBanks', [PersonalSubAccountController::class, 'fetchlocalBanks']);
+            Route::delete('/deleteAllSubaccounts', [PersonalSubAccountController::class, 'destroyAll']);
+            Route::delete('/deleteSubaccount/{id}', [PersonalSubAccountController::class, 'destroy']);
+            Route::post('/subaccounts', [PersonalSubAccountController::class, 'store']);
+            Route::post('/validateSubaccountName', [PersonalSubAccountController::class, 'validatePayoutAccountName']);
+            // Route::put('/updateSubaccount/{id}', [PersonalSubAccountController::class, 'update']);
+
+            //refund
+            Route::get('/refunds', [PersonalrefundsController::class, 'index']);
+            Route::get('/fetchRefund/{id}', [PersonalrefundsController::class, 'fetchRefund']);
+            Route::post('/refunds', [PersonalrefundsController::class, 'store']);
+            Route::post('/refunds/{id}/status', [PersonalrefundsController::class, 'updateStatus']);
+            
+            //payments
+            Route::get('/payments', [paymentsController::class, 'index']);
+            Route::get('/payments/show/{id}', [paymentsController::class, 'show']);
+            Route::get('/payments/paymentrecords', [paymentsController::class, 'paymentrecords']);
+            Route::get('/payments/paymentrecords/{id}', [paymentsController::class, 'records']);
+            Route::get('/payments/subaccount', [paymentsController::class, 'subaccount']);
+            Route::get('/payments/export', [paymentsController::class, 'exportUserPayments']);
+            Route::get('/payments/refresh', [paymentsController::class, 'refresh']);
+            Route::get('/payments/refresh/{id}', [paymentsController::class, 'refreshDetails']);
+            Route::post('/payments/store', [paymentsController::class, 'store']);
+            Route::delete('/payments/{id}/destroy', [paymentsController::class, 'destroy']);
+            Route::put('/payments/update/{id}', [paymentsController::class, 'update']);
+            
+            //donations
+            Route::get('/donations', [donationsController::class, 'index']);
+            Route::get('/donations/show/{id}', [donationsController::class, 'show']);
+            Route::get('/donations/donationrecords', [donationsController::class, 'donationrecords']);
+            Route::post('/donations/store', [donationsController::class, 'store']);
+            Route::delete('/donations/{id}/destory', [donationsController::class, 'destory']);
+            Route::put('/donations/update/{id}', [donationsController::class, 'update']);
         
-        Route::get('/kyc/token', [PersonalComplianceController::class,'getSumsubToken']);
-        Route::post('/kyc/webhook', [PersonalComplianceController ::class,'handle']);
-        Route::post('/nin', [PersonalComplianceController ::class,'handleNin']);
-        Route::get('/compliance/status', [PersonalComplianceController::class, 'status']);
-        Route::post('/bvn', [PersonalComplianceController::class, 'handleBvn']);
-        // Route::post('/personal-complianceNin', [ComplianceController::class, 'handleNin']);
-
-
-        Route::get('/personal-beneficias', [PersonalAddBeneficiariesController::class, 'index']);
-        Route::post('/personal-add-baneficia', [PersonalAddBeneficiariesController::class, 'store']);
-        Route::put('/personal-beneficias/{id}', [PersonalAddBeneficiariesController::class, 'update'])->name('beneficias.update'); 
-        Route::delete('/personal-beneficias/{id}', [PersonalAddBeneficiariesController::class, 'destroy']);
-        Route::post('/personal-fetchBanks', [PersonalAddBeneficiariesController::class, 'fetchBanks']);
-        Route::post('/personal-validate-account', [PersonalAddBeneficiariesController::class, 'validateRecipient']);
-        Route::get('/personal-fetchcountrylist', [PersonalAddBeneficiariesController::class, 'fetchcountrylist']);
-        Route::get('personal-beneficia/all', [PersonalAddBeneficiariesController::class, 'allBeneficia']);
-
-
-        // Virtual Account
-        Route::get('/personal-virtualCard', [PersonalVirtualAccountController::class, 'index']);
-        Route::post('personal-virtualCard', [PersonalVirtualAccountController::class, 'createVirtualAccount']);
-        Route::get('/personal-allvirtualcard', [PersonalVirtualAccountController::class, 'allvirtualcard']);
-        Route::get('/personal-virtualcard/{id}', [PersonalVirtualAccountController::class, 'showVirtualCard']);
-        Route::delete('/personal-virtualCard/{id}', [PersonalVirtualAccountController::class, 'destroy'])->name('virtualCard.destroy');
+            // api routes for Send Money detailsdeactivateAccount
+            Route::post('/personal-exchange-rate', [PersonalSendMoneyController::class, 'getExchangeRate']);
+            Route::post('/personal-send', [PersonalSendMoneyController::class, 'sendTransaction'])->name('transactions.send');
+            Route::post('/exchange-send', [PersonalSendMoneyController::class, 'exchangeSubmit']);
 
 
 
-        // api routes for DSTV details
-        Route::get('/personal-Dstvvariations', [PersonalBillPaymentController::class, 'getVariations']);
-        Route::post('/personal-Dstvverify', [PersonalBillPaymentController::class, 'verify']);
-        Route::post('/personal-Dstvpay', [PersonalBillPaymentController::class, 'handleDstv']);
-        Route::get('/personal-billhistory', [PersonalBillPaymentController::class, 'getUserBillPayments']);
+            // Update Profile
+            Route::post('/personal-profile', [OrganizationController::class, 'updateProfile']);
+            Route::post('/personal-email', [OrganizationController::class, 'updateEmail']);
+            Route::post('/personal-deactivate-account', [OrganizationController::class, 'deactivateAccount']);
 
 
-        // Elecricity
-        Route::get('/personal-electricityvariations', [PersonalBillPaymentController::class, 'getElectricityVariations']);
-        Route::post('/personal-electricity_verify', [PersonalBillPaymentController::class, 'verifyElectricity']);
-        Route::post('/personal-electricitypay', [PersonalBillPaymentController::class, 'handleElectricity']);
-        // DATA
-        Route::get('/personal-service_id', [PersonalBillPaymentController::class, 'getDataServiceId']);
-        Route::post('/personal-date_variations', [PersonalBillPaymentController::class, 'getDateVariations']);
-        Route::post('/personal-dataypay', [PersonalBillPaymentController::class, 'handleData']);
+            Route::post('/personal-addMoney/interac/initiate', [AddMoneyController::class, 'topupWithInteracc']);
+            // Route::get('/personal-addMoney/currency-fee', [AddMoneyController::class, 'getCurrencyFee']);
 
-        // api routes for Balance details
-        Route::get('/personal-balances', [PersonalCreateBankController::class, 'index']);
-        Route::get('/personal-singlebalances', [PersonalCreateBankController::class, 'create']);
-        Route::post('/personal-createBalance', [PersonalCreateBankController::class, 'createBalance']);
-        Route::post('/personal-update_balance', [PersonalCreateBankController::class, 'UpdateBalance']);
-        Route::get('/personal-total-balance', [PersonalCreateBankController::class, 'getUserTotalBalance']);
-        Route::get('/personal-dashboardapi', [PersonalCreateBankController::class, 'dashboardapi']);
-        Route::get('/personal-balances/{id}/statement', [PersonalCreateBankController::class, 'statement']);
-        Route::post('/personal-interac/autodeposit/initiate', [BlaaizController::class, 'initiateAutoDepositPersonal']);
-
-
-        //request bank account api route 
-        Route::post('/personal-bank-account-request', [PersonalCreateBankController::class, 'store']);
-
-
-        //payouts 
-        Route::post('/bank-account', [PersonaladdBankAccountController::class, 'store']);
-        Route::post('/validate-payout-account-name', [PersonaladdBankAccountController::class, 'validatePayoutAccountName']);
-        Route::get('/show-bank-accounts', [PersonaladdBankAccountController::class, 'payouts']);
-        Route::get('/bank-account/{id}', [PersonaladdBankAccountController::class, 'edit']);
-        Route::get('/fetchBanks', [PersonaladdBankAccountController::class, 'fetchlocalBanks']);
-        Route::post('/payout/{id}/set-default', [PersonaladdBankAccountController::class, 'setDefault']);
-        Route::delete('/delete-account/{id}', [PersonaladdBankAccountController::class, 'destroy']);
-        Route::delete('/delete-accounts', [PersonaladdBankAccountController::class, 'destroyAll']);
-        // Route::put('/bankAccount/{id}', [PersonaladdBankAccountController::class, 'update']);
-
-        //subaccount
-        Route::get('/subaccount', [PersonalSubAccountController::class, 'subaccount']);
-        Route::get('/show-subaccount/{id}', [PersonalSubAccountController::class, 'edit']);
-        Route::get('/show-subaccounts', [PersonalSubAccountController::class, 'show']);
-        Route::get('/fetchBanks', [PersonalSubAccountController::class, 'fetchlocalBanks']);
-        Route::delete('/deleteAllSubaccounts', [PersonalSubAccountController::class, 'destroyAll']);
-        Route::delete('/deleteSubaccount/{id}', [PersonalSubAccountController::class, 'destroy']);
-        Route::post('/subaccounts', [PersonalSubAccountController::class, 'store']);
-        Route::post('/validateSubaccountName', [PersonalSubAccountController::class, 'validatePayoutAccountName']);
-        // Route::put('/updateSubaccount/{id}', [PersonalSubAccountController::class, 'update']);
-
-        //refund
-        Route::get('/refunds', [PersonalrefundsController::class, 'index']);
-        Route::get('/fetchRefund/{id}', [PersonalrefundsController::class, 'fetchRefund']);
-        Route::post('/refunds', [PersonalrefundsController::class, 'store']);
-        Route::post('/refunds/{id}/status', [PersonalrefundsController::class, 'updateStatus']);
-        
-        //payments
-        Route::get('/payments', [paymentsController::class, 'index']);
-        Route::get('/payments/show/{id}', [paymentsController::class, 'show']);
-        Route::get('/payments/paymentrecords', [paymentsController::class, 'paymentrecords']);
-        Route::get('/payments/paymentrecords/{id}', [paymentsController::class, 'records']);
-        Route::get('/payments/subaccount', [paymentsController::class, 'subaccount']);
-        Route::get('/payments/export', [paymentsController::class, 'exportUserPayments']);
-        Route::get('/payments/refresh', [paymentsController::class, 'refresh']);
-        Route::get('/payments/refresh/{id}', [paymentsController::class, 'refreshDetails']);
-        Route::post('/payments/store', [paymentsController::class, 'store']);
-        Route::delete('/payments/{id}/destroy', [paymentsController::class, 'destroy']);
-        Route::put('/payments/update/{id}', [paymentsController::class, 'update']);
-        
-        //donations
-        Route::get('/donations', [donationsController::class, 'index']);
-        Route::get('/donations/show/{id}', [donationsController::class, 'show']);
-        Route::get('/donations/donationrecords', [donationsController::class, 'donationrecords']);
-        Route::post('/donations/store', [donationsController::class, 'store']);
-        Route::delete('/donations/{id}/destory', [donationsController::class, 'destory']);
-        Route::put('/donations/update/{id}', [donationsController::class, 'update']);
-    
-        // api routes for Send Money detailsdeactivateAccount
-        Route::post('/personal-exchange-rate', [PersonalSendMoneyController::class, 'getExchangeRate']);
-        Route::post('/personal-send', [PersonalSendMoneyController::class, 'sendTransaction'])->name('transactions.send');
-        Route::post('/exchange-send', [PersonalSendMoneyController::class, 'exchangeSubmit']);
+            Route::post('/personal-topup', [AddMoneyController::class, 'topupWithCard']);
 
 
 
-        // Update Profile
-        Route::post('/personal-profile', [OrganizationController::class, 'updateProfile']);
-        Route::post('/personal-email', [OrganizationController::class, 'updateEmail']);
-        Route::post('/personal-deactivate-account', [OrganizationController::class, 'deactivateAccount']);
-
-
-        Route::post('/personal-addMoney/interac/initiate', [AddMoneyController::class, 'topupWithInteracc']);
-        // Route::get('/personal-addMoney/currency-fee', [AddMoneyController::class, 'getCurrencyFee']);
-
-        Route::post('/personal-topup', [AddMoneyController::class, 'topupWithCard']);
+            Route::get('/personal-transactions', [PersonalTransactionHistoryController::class, 'personalTransactions']);
+            Route::get('/personal-transactions/{status}', [PersonalTransactionHistoryController::class, 'filterPersonalTransactions']);
+            Route::get('/personal-personalTransactions', [PersonalTransactionHistoryController::class, 'showAllTransactions']);
+            Route::post('/personal-transactions/{id}/download', [PersonalTransactionHistoryController::class, 'apiDownloadTransactionPdf']);
 
 
 
-        Route::get('/personal-transactions', [PersonalTransactionHistoryController::class, 'personalTransactions']);
-        Route::get('/personal-transactions/{status}', [PersonalTransactionHistoryController::class, 'filterPersonalTransactions']);
-        Route::get('/personal-personalTransactions', [PersonalTransactionHistoryController::class, 'showAllTransactions']);
-        Route::post('/personal-transactions/{id}/download', [PersonalTransactionHistoryController::class, 'apiDownloadTransactionPdf']);
+            Route::get('/personal-notifications', [NotificationController::class, 'index']);
+            Route::get('/personal-notifications/unread', [NotificationController::class, 'unread']);
+            Route::put('/personal-notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+
+            //proof of address
+            Route::post('/personal-proof-of-address', [ProofOfAddressController::class, 'uploadProofOfAddress']);
 
 
-
-        Route::get('/personal-notifications', [NotificationController::class, 'index']);
-        Route::get('/personal-notifications/unread', [NotificationController::class, 'unread']);
-        Route::put('/personal-notifications/{id}/read', [NotificationController::class, 'markAsRead']);
-
-        //proof of address
-        Route::post('/personal-proof-of-address', [ProofOfAddressController::class, 'uploadProofOfAddress']);
-
-
-        Route::get('/personal-pin-status', [PersonalTransactionPinController::class, 'status']);
-        Route::post('/personal-pin-set', [PersonalTransactionPinController::class, 'setPin']);
-        Route::post('/personal-pin-update', [PersonalTransactionPinController::class, 'updatePin']);
-        Route::post('/personal-pin-reset', [PersonalTransactionPinController::class, 'resetPin']);
-        Route::post('/personal-verify-pin', [PersonalTransactionPinController::class, 'verifyPin']);
+            Route::get('/personal-pin-status', [PersonalTransactionPinController::class, 'status']);
+            Route::post('/personal-pin-set', [PersonalTransactionPinController::class, 'setPin']);
+            Route::post('/personal-pin-update', [PersonalTransactionPinController::class, 'updatePin']);
+            Route::post('/personal-pin-reset', [PersonalTransactionPinController::class, 'resetPin']);
+            Route::post('/personal-verify-pin', [PersonalTransactionPinController::class, 'verifyPin']);
 
 
 
@@ -635,11 +635,8 @@ Route::group(['middleware' => ['auth:sanctum', 'business.session']], function ()
 
 
 
-
-
-
+        });
     });
-});
 
 
 
@@ -711,4 +708,3 @@ Route::prefix('test/v1')
         Route::post('/collections/interac', [CollectionController::class, 'collectInterac']);
 
     });
-git filter-branch --force --index-filter "git rm --cached --ignore-unmatch routes/api.php" --prune-empty --tag-name-filter cat -- --all

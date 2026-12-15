@@ -61,6 +61,7 @@ use App\Http\Controllers\Admin\BankAccountRequestController;
 use App\Http\Controllers\Admin\PromoCodeController;
 use App\Http\Controllers\Admin\ProviderErrorController;
 use App\Http\Controllers\Admin\knowmeController;
+use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Blaaiz\BlaaizWebhookController;
 use App\Http\Controllers\Business\DashboardController as BusinessDashboardController;
 use App\Http\Controllers\Business\referralLinkController;
@@ -651,6 +652,15 @@ Route::middleware('admin.auth')->group(function () {
             Route::delete('/admin/blog/{id}/delete', [BlogController::class, 'destroy'])->name('admin.blog.destroy');
             Route::get('/admin/blog/view', [BlogController::class, 'view'])->name('admin.blog.view');
             Route::patch('/admin/blog/{id}/publish', [BlogController::class, 'publish'])->name('admin.blog.publish');
+
+
+            //announcements admin routes
+            Route::resource('announcements', AnnouncementController::class);
+            Route::post('announcements/{announcement}/publish', [AnnouncementController::class, 'publish'])->name('announcements.publish');
+            Route::post('announcements/{announcement}/pause', [AnnouncementController::class, 'pause'])->name('announcements.pause');
+            Route::post('announcements/{announcement}/archive', [AnnouncementController::class, 'archive'])->name('announcements.archive');
+
+
 
         });
 
