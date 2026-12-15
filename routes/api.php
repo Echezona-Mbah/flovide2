@@ -70,6 +70,7 @@ use App\Services\PivotService;
 use App\Http\Controllers\Interac\InteracController;
 use App\Http\Controllers\Interac\InteracAccountController;
 use App\Http\Controllers\Personal\TransactionPinController as PersonalTransactionPinController;
+use App\Http\Controllers\API\V1\AnnouncementController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -639,7 +640,7 @@ Route::group(['middleware' => ['auth:sanctum', 'business.session']], function ()
     });
 
 
-
+Route::middleware(['auth:personal-api,sanctum', 'account.session', 'throttle:announcements'])->get('/v1/announcements/active', [AnnouncementController::class, 'active']);
 
 
 

@@ -11,6 +11,9 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Schema;
 use App\Models\AdminNotification;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 
 use Illuminate\Http\Response as HttpResponse;
 
@@ -63,20 +66,28 @@ class AppServiceProvider extends ServiceProvider
 }
 
 
-    public function boot()
-    {
+    public function boot() {
 
-              // Force HTTPS in production
-             if (app()->environment('production')) {
-                 URL::forceScheme('https');
-            }
+
+        RateLimiter::for('announcements', function (Request $request) {
+            $account = $request->user();
+
+            return Limit::perMinute(30)
+                ->by($account
+                    ? get_class($account) . ':' . $account->id
+                    : $request->ip()
+                );
+        });
+
+        // Force HTTPS in production
+        if (app()->environment('production')) {
+            URL::forceScheme('https');
+        }
     
-      
-
 
         // Only minify in production, optional
         if (App::environment('production')) {
-                app()->terminating(function () {
+            app()->terminating(function () {
                 $response = response();
     
                 if (
@@ -100,23 +111,22 @@ class AppServiceProvider extends ServiceProvider
             });
         }
 
+        // Tell Laravel to use our GeneralNotification model
+        DatabaseNotification::resolveRelationUsing('morph', function () {
+            return GeneralNotification::class;
+        });
 
-            // Tell Laravel to use our GeneralNotification model
-    DatabaseNotification::resolveRelationUsing('morph', function () {
-        return GeneralNotification::class;
-    });
 
+        View::composer('admin.header', function ($view) {
+            $alerts = Schema::hasTable('admin_notifications')
+                ? AdminNotification::whereNull('read_at')
+                    ->where('type', 'referral_bonus')
+                    ->latest()
+                    ->get()
+                : collect();
 
-     View::composer('admin.header', function ($view) {
-        $alerts = Schema::hasTable('admin_notifications')
-            ? AdminNotification::whereNull('read_at')
-                ->where('type', 'referral_bonus')
-                ->latest()
-                ->get()
-            : collect();
-
-        $view->with('unreadReferralAlerts', $alerts);
-    });
+            $view->with('unreadReferralAlerts', $alerts);
+        });
 
     }
 

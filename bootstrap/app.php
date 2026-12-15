@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsureIpWhitelisted;
 use App\Http\Middleware\ValidateBusinessSession;
 use App\Http\Middleware\ValidateBusinessWebSession;
 use App\Http\Middleware\ValidatePersonalSession;
+use  App\Http\Middleware\ValidateAccountSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         'business.session' => ValidateBusinessSession::class,
         'business.web.session' => ValidateBusinessWebSession::class,
         'personal.session' => ValidatePersonalSession::class,
+        'account.session' => ValidateAccountSession::class,
     ]);
         $middleware->web(append: [
             \App\Http\Middleware\SetLocale::class,
