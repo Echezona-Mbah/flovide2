@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class TransactionHistory extends Model
 {
@@ -123,17 +124,20 @@ class TransactionHistory extends Model
 
     protected static function booted(): void
     {
+        static::created(function (TransactionHistory $transaction) {
+            if (! in_array(strtolower((string) $transaction->status), ['success', 'successful', 'completed'], true)) {
+                return;
+            }
+
+            $transaction->dispatchBusinessWebhook('transaction.success');
+        });
+
         static::updated(function (TransactionHistory $transaction) {
             if (! $transaction->wasChanged('status') || ! $transaction->api_source) {
                 return;
             }
 
             $status = strtolower((string) $transaction->status);
-            $type = in_array(strtolower((string) $transaction->type), ['credit', 'collection'], true)
-                ? 'COLLECTION'
-                : 'PAYOUT';
-            $mode = $transaction->mode ?: 'live';
-            $transactionId = $transaction->id;
             $event = match ($status) {
                 'success', 'successful' => 'transaction.success',
                 'failed', 'declined' => 'transaction.failed',
@@ -141,13 +145,37 @@ class TransactionHistory extends Model
                 default => 'transaction.status_updated',
             };
 
-            DB::afterCommit(function () use ($transactionId, $type, $mode, $event) {
+            $transaction->dispatchBusinessWebhook($event);
+        });
+    }
+
+    private function dispatchBusinessWebhook(string $event): void
+    {
+        if (! $this->api_source || $this->personal_id !== null || $this->user_id === null) {
+            return;
+        }
+
+        $type = in_array(strtolower((string) $this->type), ['credit', 'collection'], true)
+            ? 'COLLECTION'
+            : 'PAYOUT';
+        $mode = strtolower((string) ($this->mode ?: 'live'));
+        $transactionId = $this->id;
+
+        DB::afterCommit(function () use ($transactionId, $type, $mode, $event) {
+            try {
                 $freshTransaction = TransactionHistory::find($transactionId);
                 if ($freshTransaction) {
                     app(\App\Services\BusinessApiWebhookService::class)
                         ->dispatch($freshTransaction, $type, $mode, $event);
                 }
-            });
+            } catch (\Throwable $exception) {
+                Log::warning('[Business API Webhook] Automatic delivery failed', [
+                    'transaction_id' => $transactionId,
+                    'business_id' => $this->user_id,
+                    'event' => $event,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
         });
     }
 

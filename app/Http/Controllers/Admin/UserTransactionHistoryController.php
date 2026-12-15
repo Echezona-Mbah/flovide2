@@ -191,7 +191,17 @@ class UserTransactionHistoryController extends Controller
         $type = $displayType === 'collection' ? 'COLLECTION' : 'PAYOUT';
 
         try {
-            $log = $webhooks->dispatch($transaction, $type, $mode, 'transaction.success');
+            $previousDelivery = BusinessWebhookLog::query()
+                ->where('business_id', $business->id)
+                ->where('business_transaction_id', $transaction->id)
+                ->where('type', $type)
+                ->where('mode', $mode)
+                ->latest()
+                ->first();
+
+            $log = $previousDelivery
+                ? $webhooks->replay($previousDelivery)
+                : $webhooks->dispatch($transaction, $type, $mode, 'transaction.success');
         } catch (\Throwable $exception) {
             report($exception);
             return back()->with('error', 'Could not send the transaction webhook. Check the business webhook settings and try again.');

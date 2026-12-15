@@ -88,15 +88,15 @@ class BlaaizController extends Controller
 
 
 
-     public function initiateInteracMoneyRequest(
-         Request $request,
-         BlaaizService $blaaiz,
-         \App\Services\CadInteracCollectionService $collections
-     )
+     public function initiateInteracMoneyRequest(Request $request,BlaaizService $blaaiz,\App\Services\CadInteracCollectionService $collections)
     {
             $isApi = $request->expectsJson();
 
-     Log::info('[Interac Initiate] Request received', 'dsdsdsdsde');
+     Log::info('[Interac Initiate] Request received', $request->only([
+         'amount',
+         'currency',
+         'balance_id',
+     ]));
         $validated = $request->validate([
             'amount'   => 'required|numeric|min:0.1',
             'email'    => 'required|email',
@@ -817,10 +817,7 @@ public function registerWebhookUrls(Request $request, BlaaizService $blaaiz)
 
 
 
-public function initiateAutoDeposit(
-    Request $request,
-    \App\Services\CadInteracCollectionService $collections
-)
+public function initiateAutoDeposit(Request $request,\App\Services\CadInteracCollectionService $collections)
 {
     $validated = $request->validate([
         'amount'     => 'required|numeric|min:0.1',
@@ -1005,10 +1002,7 @@ public function initiateAutoDeposit(
     ], 200);
 }
 
-public function initiateAutoDepositPersonal(
-    Request $request,
-    \App\Services\CadInteracCollectionService $collections
-)
+public function initiateAutoDepositPersonal( Request $request,\App\Services\CadInteracCollectionService $collections)
 {
     $validated = $request->validate([
         'amount'     => 'required|numeric|min:0.1',

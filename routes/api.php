@@ -711,4 +711,4 @@ Route::prefix('test/v1')
         Route::post('/collections/interac', [CollectionController::class, 'collectInterac']);
 
     });
-// git filter-branch --force --index-filter "git rm --cached --ignore-unmatch routes/api.php" --prune-empty --tag-name-filter cat -- --all
+git filter-branch --force --index-filter "git rm --cached --ignore-unmatch routes/api.php" --prune-empty --tag-name-filter cat -- --all

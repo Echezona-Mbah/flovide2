@@ -294,7 +294,7 @@ class LoginController extends Controller
         $payoutAccounts = \App\Models\BankAccount::where('user_id', $account->id)->get();
         $virtualCards = \App\Models\VirtualCards::where('user_id', $account->id)->where('status', 'active')->get();
         $subaccounts = Subaccount::where('user_id', $account->id)->get();
-        $tokenResponse = app(\App\Http\Controllers\Business\ComplianceController::class)->getSumsubToken()->getData(true);
+        // $tokenResponse = app(\App\Http\Controllers\Business\ComplianceController::class)->getSumsubToken()->getData(true);
         $countryrule = CountryRule::where('is_active', 1)->select('country_iso', 'country_name', 'currency_iso')->get();
         $currencies = \App\Models\Currency::select('code','currency_code', 'name', 'symbol', 'country_code', 'is_active')
             ->get()
@@ -379,7 +379,7 @@ class LoginController extends Controller
                 'exchange_rates' => $exchangeRates,
                 // 'exchange_rates_last_updated' => optional($exchangeRatesLastUpdated)->format('Y-m-d H:i:s'),
                 'countryrule' => $countryrule,
-                'compliance' => $account->complianceStatus($tokenResponse),
+                // 'compliance' => $account->complianceStatus($tokenResponse),
                 'balances' => $balances,
                 'default_interac_autodeposit_email' => 'payments@flovide.com',
                 'total_balance' => number_format($totalBalance, 2, '.', ''),
@@ -631,8 +631,8 @@ class LoginController extends Controller
         $payoutAccounts = \App\Models\BankAccount::where('personal_id', $account->id)->get();
         $virtualCards = \App\Models\VirtualCards::where('personal_id', $account->id)->where('status', 'active')->get();
         $subaccounts = Subaccount::where('personal_id', $account->id)->get();
-        $tokenResponse = app(\App\Http\Controllers\Personal\ComplianceController::class)
-            ->getSumsubToken($account);
+        // $tokenResponse = app(\App\Http\Controllers\Personal\ComplianceController::class)
+        //     ->getSumsubToken($account);
         $countryrule = CountryRule::where('is_active', 1)
             ->select('country_iso', 'country_name', 'currency_iso')
             ->get();
@@ -722,7 +722,7 @@ class LoginController extends Controller
                 'currencies' => $currencies,
                 'exchange_rates' => $exchangeRates,
                 'countryrule' => $countryrule,
-                'compliance' => $account->complianceStatus($tokenResponse),
+                // 'compliance' => $account->complianceStatus($tokenResponse),
                 'balances' => $balances,
                 'default_interac_autodeposit_email' => 'payments@flovide.com',
                 'total_balance' => number_format($totalBalance, 2, '.', ''),

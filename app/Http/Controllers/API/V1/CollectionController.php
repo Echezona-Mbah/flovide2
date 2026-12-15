@@ -40,10 +40,7 @@ class CollectionController extends Controller
  *     @OA\Response(response=422, description="Validation error")
  * )
  */
-public function collectInterac(
-    Request $request,
-    BlaaizService $blaaiz,
-    \App\Services\CadInteracCollectionService $collections
+public function collectInterac(Request $request, BlaaizService $blaaiz, \App\Services\CadInteracCollectionService $collections
 )
 {
     $user = $this->resolveKeyUser($request);

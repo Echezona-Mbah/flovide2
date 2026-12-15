@@ -33,7 +33,7 @@ class RegisterOtpMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Register Otp Mail',
+            subject: 'Verify your Flovide email address',
         );
     }
 
