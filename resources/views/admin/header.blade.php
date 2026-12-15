@@ -551,6 +551,9 @@
                                                     <li class="nav-item">
                                                         <a href="{{ route('admin.employee-management') }}" class="nav-link">Employee Management</a>
                                                     </li>
+                                                    <li class="nav-item">
+                                                        <a href="{{ route('announcements.index') }}" class="nav-link">Announcements</a>
+                                                    </li>
                                                 </ul>
                                             </div>
 

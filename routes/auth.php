@@ -655,10 +655,10 @@ Route::middleware('admin.auth')->group(function () {
 
 
             //announcements admin routes
-            Route::resource('announcements', AnnouncementController::class);
-            Route::post('announcements/{announcement}/publish', [AnnouncementController::class, 'publish'])->name('announcements.publish');
-            Route::post('announcements/{announcement}/pause', [AnnouncementController::class, 'pause'])->name('announcements.pause');
-            Route::post('announcements/{announcement}/archive', [AnnouncementController::class, 'archive'])->name('announcements.archive');
+            Route::resource('/admin/announcements', AnnouncementController::class);
+            Route::post('/admin/announcements/{announcement}/publish', [AnnouncementController::class, 'publish'])->name('announcements.publish');
+            Route::post('/admin/announcements/{announcement}/pause', [AnnouncementController::class, 'pause'])->name('announcements.pause');
+            Route::post('/admin/announcements/{announcement}/archive', [AnnouncementController::class, 'archive'])->name('announcements.archive');
 
 
 
