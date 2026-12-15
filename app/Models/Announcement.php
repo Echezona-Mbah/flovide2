@@ -24,6 +24,7 @@ class Announcement extends Model
         'action_url',
         'created_by',
         'updated_by',
+        'submission_token',
     ];
 
     protected function casts(): array

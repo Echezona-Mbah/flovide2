@@ -12,9 +12,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class AnnouncementService
 {
-    /**
-     * Retrieve currently active announcements.
-     */
+    //Retrieve currently active announcements.
     public function getActiveAnnouncements(?string $audience = null, ?string $country = null): Collection {
         $cacheKey = 'announcements:active:'
             . ($audience ?? 'all') . ':'
@@ -39,41 +37,45 @@ class AnnouncementService
         );
     }
 
-    /**
-     * Retrieve a single announcement.
-     */
+    //Retrieve a single announcement
     public function getAnnouncementById(int $id): Announcement
     {
         return Announcement::findOrFail($id);
     }
 
-    /**
-     * Create a new announcement.
-     */
+    //Create a new announcement.
     public function createAnnouncement(array $data): Announcement
     {
         return DB::transaction(function () use ($data) {
 
-            $data['created_by'] = Auth::id();
+            $admin = Auth::guard('admin')->user();
 
-            $announcement = Announcement::create($data);
+            $data['created_by'] = $admin->id;
 
-            $this->clearAnnouncementCache();
+            // $announcement = Announcement::create($data);
+            $announcement = Announcement::firstOrCreate(
+                ['submission_token' => $data['submission_token']], 
+                $data
+            );
+
+            if ($announcement->wasRecentlyCreated) {
+                $this->clearAnnouncementCache();
+            }
 
             return $announcement;
         });
     }
 
-    /**
-     * Update an existing announcement.
-     */
+    //Update an existing announcement
     public function updateAnnouncement(int $id, array $data): Announcement {
 
         return DB::transaction(function () use ($id, $data) {
 
             $announcement = Announcement::findOrFail($id);
 
-            $data['updated_by'] = Auth::id();
+            $admin = Auth::guard('admin')->user();
+
+            $data['updated_by'] = $admin->id;
 
             $announcement->update($data);
 
@@ -83,17 +85,17 @@ class AnnouncementService
         });
     }
 
-    /**
-     * Publish an announcement.
-     */
+    //Publish an announcement
     public function publishAnnouncement(int $id): Announcement
     {
         $announcement = Announcement::findOrFail($id);
 
+        $admin = Auth::guard('admin')->user();
+
         $announcement->update([
             'status' => 'published',
             'published_at' => now(),
-            'updated_by' => Auth::id(),
+            'updated_by' => $admin->id,
         ]);
 
         $this->clearAnnouncementCache();
@@ -101,16 +103,16 @@ class AnnouncementService
         return $announcement->fresh();
     }
 
-    /**
-     * Pause an announcement.
-     */
+    //Pause an announcement
     public function pauseAnnouncement(int $id): Announcement
     {
         $announcement = Announcement::findOrFail($id);
+        
+        $admin = Auth::guard('admin')->user();
 
         $announcement->update([
             'status' => 'paused',
-            'updated_by' => Auth::id(),
+            'updated_by' => $admin->id,
         ]);
 
         $this->clearAnnouncementCache();
@@ -118,16 +120,16 @@ class AnnouncementService
         return $announcement->fresh();
     }
 
-    /**
-     * Archive an announcement.
-     */
+    //Archive an announcement
     public function archiveAnnouncement(int $id): Announcement
     {
         $announcement = Announcement::findOrFail($id);
+        
+        $admin = Auth::guard('admin')->user();
 
         $announcement->update([
             'status' => 'archived',
-            'updated_by' => Auth::id(),
+            'updated_by' => $admin->id,
         ]);
 
         $this->clearAnnouncementCache();
@@ -135,9 +137,7 @@ class AnnouncementService
         return $announcement->fresh();
     }
 
-    /**
-     * Delete an announcement.
-     */
+    //Delete an announcement
     public function deleteAnnouncement(int $id): bool
     {
         $announcement = Announcement::findOrFail($id);
@@ -149,9 +149,7 @@ class AnnouncementService
         return $deleted;
     }
 
-    /**
-     * Clear cached announcement data.
-     */
+    //Clear cached announcement data
     public function clearAnnouncementCache(): void
     {
         $audiences = ['all', 'personal', 'business'];

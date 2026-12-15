@@ -529,8 +529,6 @@
                                 'CI' => "Côte d'Ivoire",
                                 'GH' => 'Ghana',
                                 'GB' => 'United Kingdom',
-                                'US' => 'United States',
-                                'ZA' => 'South Africa',
                             ];
 
                             try {
@@ -1064,7 +1062,7 @@
 
     {{-- Lifecycle Confirmation Modal --}}
     <div class="modal fade ann-modal" id="lifecycleConfirmModal" tabindex="-1" aria-labelledby="lifecycleModalTitle" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered shadow-none">
             <div class="modal-content">
                 <div class="modal-header bg-light border-bottom">
                     <h5 class="modal-title fw-bold text-dark" id="lifecycleModalTitle">Confirm Action</h5>

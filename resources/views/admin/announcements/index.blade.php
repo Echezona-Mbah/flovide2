@@ -1059,7 +1059,7 @@
 
     {{-- Lifecycle Confirmation Modal --}}
     <div class="modal fade ann-modal" id="lifecycleConfirmModal" tabindex="-1" aria-labelledby="lifecycleModalTitle" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered shadow-none">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold text-dark" id="lifecycleModalTitle">Confirm Action</h5>

@@ -717,6 +717,8 @@
 
                     <form action="{{ route('announcements.store') }}" method="POST" id="announcementForm">
                         @csrf
+                        {{-- for idempotency key --}}
+                        <input type="hidden" name="submission_token" value="{{ old('submission_token', $submissionToken) }}">
 
                         <div class="row g-4">
                             {{-- Form Column --}}
@@ -1024,7 +1026,7 @@
                                             <a href="{{ route('announcements.index') }}" class="btn-fl-secondary">
                                                 <i class="fa-solid fa-xmark"></i> Cancel
                                             </a>
-                                            <button type="submit" class="btn btn-fl-primary">
+                                            <button type="submit" id="submitAnnouncementBtn" class="btn btn-fl-primary" data-loading-text="Creating...">
                                                 <i class="fa-solid fa-floppy-disk me-1"></i> Create Announcement
                                             </button>
                                         </div>
@@ -1225,7 +1227,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const msgVal = (messageInput.value || '').trim() || 'Your announcement message will appear here as you type.';
         const selectedTypeEl = document.querySelector('input[name="type"]:checked');
         const typeVal = selectedTypeEl ? selectedTypeEl.value : 'info';
-        const ctaVal = (actionLabelInput.value || '').trim();
+        const ctaVal = actionLabelInput ? (actionLabelInput.value || '').trim() : '';
         const isDismissible = dismissibleToggle.checked;
 
         previewTitle.textContent = titleVal;
@@ -1306,5 +1308,69 @@ document.addEventListener('DOMContentLoaded', function () {
 
     updatePreview();
     validateScheduleHint();
+
+    // Prevent duplicate form submissions
+    const form = document.getElementById('announcementForm');
+    const submitBtn = document.getElementById('submitAnnouncementBtn');
+
+    if (form && submitBtn) {
+        const originalBtnHtml = submitBtn.innerHTML;
+        const loadingText = submitBtn.dataset.loadingText || 'Creating...';
+        let isSubmitting = false;
+
+        function lockSubmitButton() {
+            isSubmitting = true;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> ' + loadingText;
+        }
+
+        function resetSubmitButton() {
+            isSubmitting = false;
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+        }
+
+        form.addEventListener('invalid', function () {
+            resetSubmitButton();
+        }, true);
+
+        submitBtn.addEventListener('click', function (e) {
+            if (isSubmitting) {
+                e.preventDefault();
+                return;
+            }
+
+            if (!form.checkValidity()) {
+                resetSubmitButton();
+                return;
+            }
+
+            e.preventDefault();
+            lockSubmitButton();
+            form.submit();
+        });
+
+        form.addEventListener('submit', function (e) {
+            if (isSubmitting) {
+                e.preventDefault();
+                return;
+            }
+
+            if (!form.checkValidity()) {
+                e.preventDefault();
+                form.reportValidity();
+                resetSubmitButton();
+                return;
+            }
+
+            lockSubmitButton();
+        });
+
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                resetSubmitButton();
+            }
+        });
+    }
 });
 </script>

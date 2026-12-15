@@ -976,7 +976,7 @@
                                             </div>
                                         </div>
 
-                                        <div class="row g-3">
+                                        {{-- <div class="row g-3">
                                             <div class="col-md-5">
                                                 <label for="action_label" class="fl-label">
                                                     <span>Action Button Label</span>
@@ -1014,7 +1014,7 @@
                                                     <div class="invalid-feedback">{{ $message }}</div>
                                                 @enderror
                                             </div>
-                                        </div>
+                                        </div> --}}
                                     </div>
                                 </div>
 
@@ -1048,7 +1048,7 @@
                                             <a href="{{ route('announcements.index') }}" class="btn-fl-secondary">
                                                 <i class="fa-solid fa-xmark"></i> Cancel
                                             </a>
-                                            <button type="submit" class="btn btn-fl-primary">
+                                            <button type="submit" id="submitAnnouncementBtn" class="btn btn-fl-primary" data-loading-text="Updating...">
                                                 <i class="fa-solid fa-check me-1"></i> Update Announcement
                                             </button>
                                         </div>
@@ -1248,7 +1248,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const msgVal = (messageInput.value || '').trim() || 'Your announcement message will appear here as you type.';
         const selectedTypeEl = document.querySelector('input[name="type"]:checked');
         const typeVal = selectedTypeEl ? selectedTypeEl.value : 'info';
-        const ctaVal = (actionLabelInput.value || '').trim();
+        const ctaVal = actionLabelInput ? (actionLabelInput.value || '').trim() : '';
         const isDismissible = dismissibleToggle.checked;
 
         previewTitle.textContent = titleVal;
@@ -1328,5 +1328,69 @@ document.addEventListener('DOMContentLoaded', function () {
 
     updatePreview();
     validateScheduleHint();
+
+    // Prevent duplicate form submissions
+    const form = document.getElementById('announcementForm');
+    const submitBtn = document.getElementById('submitAnnouncementBtn');
+
+    if (form && submitBtn) {
+        const originalBtnHtml = submitBtn.innerHTML;
+        const loadingText = submitBtn.dataset.loadingText || 'Updating...';
+        let isSubmitting = false;
+
+        function lockSubmitButton() {
+            isSubmitting = true;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> ' + loadingText;
+        }
+
+        function resetSubmitButton() {
+            isSubmitting = false;
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+        }
+
+        form.addEventListener('invalid', function () {
+            resetSubmitButton();
+        }, true);
+
+        submitBtn.addEventListener('click', function (e) {
+            if (isSubmitting) {
+                e.preventDefault();
+                return;
+            }
+
+            if (!form.checkValidity()) {
+                resetSubmitButton();
+                return;
+            }
+
+            e.preventDefault();
+            lockSubmitButton();
+            form.submit();
+        });
+
+        form.addEventListener('submit', function (e) {
+            if (isSubmitting) {
+                e.preventDefault();
+                return;
+            }
+
+            if (!form.checkValidity()) {
+                e.preventDefault();
+                form.reportValidity();
+                resetSubmitButton();
+                return;
+            }
+
+            lockSubmitButton();
+        });
+
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                resetSubmitButton();
+            }
+        });
+    }
 });
 </script>

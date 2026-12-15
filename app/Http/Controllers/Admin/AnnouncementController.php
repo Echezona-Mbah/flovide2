@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Services\AnnouncementService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class AnnouncementController extends Controller
 {
@@ -25,7 +26,8 @@ class AnnouncementController extends Controller
     //Show the create announcement form.
     public function create()
     {
-        return view('admin.announcements.create');
+        $submissionToken = (string) Str::uuid();
+        return view('admin.announcements.create', compact('submissionToken'));
     }
 
 
@@ -33,6 +35,7 @@ class AnnouncementController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
+            'submission_token' => ['required', 'uuid'],
             'title' => ['required', 'string', 'max:255'],
             'message' => ['required', 'string', 'max:500'],
             'type' => [
@@ -65,7 +68,7 @@ class AnnouncementController extends Controller
 
         $this->announcementService->createAnnouncement($validated);
 
-        return redirect()->route('admin.announcements.index')->with('success', 'Announcement created successfully.');
+        return redirect()->route('announcements.index')->with('success', 'Announcement created successfully.');
     }
 
     //Show an announcement.
@@ -122,7 +125,7 @@ class AnnouncementController extends Controller
         );
 
         return redirect()
-            ->route('admin.announcements.index')
+            ->route('announcements.index')
             ->with('success', 'Announcement updated successfully.');
     }
 
