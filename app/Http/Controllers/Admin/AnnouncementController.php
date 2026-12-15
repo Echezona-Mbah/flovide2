@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Services\AnnouncementService;
+use App\Http\Requests\Admin\StoreAnnouncementRequest;
+use App\Http\Requests\Admin\UpdateAnnouncementRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -32,37 +34,9 @@ class AnnouncementController extends Controller
 
 
     //Store a new announcement.
-    public function store(Request $request)
+    public function store(StoreAnnouncementRequest $request)
     {
-        $validated = $request->validate([
-            'submission_token' => ['required', 'uuid'],
-            'title' => ['required', 'string', 'max:255'],
-            'message' => ['required', 'string', 'max:500'],
-            'type' => [
-                'required',
-                'in:info,success,warning,critical'
-            ],
-            'priority' => ['required', 'integer', 'min:0'],
-            'target_audience' => [
-                'required',
-                'in:all,personal,business'
-            ],
-            'target_country' => [
-                'nullable',
-                'string',
-                'size:2'
-            ],
-            'starts_at' => ['nullable', 'date'],
-            'ends_at' => [
-                'nullable',
-                'date',
-                'after:starts_at'
-            ],
-            'is_dismissible' => ['sometimes', 'boolean'],
-            'action_label' => ['nullable', 'string', 'max:100'],
-            'action_url' => ['nullable', 'url', 'max:2048'],
-            'status' => ['required', 'in:draft,published'],
-        ]);
+        $validated = $request->validated();
 
         $validated['is_dismissible'] = $request->boolean('is_dismissible');
 
@@ -85,39 +59,11 @@ class AnnouncementController extends Controller
 
 
     //Update an announcement.
-    public function update(Request $request, Announcement $announcement)
+    public function update(UpdateAnnouncementRequest $request, Announcement $announcement)
     {
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'message' => ['required', 'string', 'max:500'],
-            'type' => [
-                'required',
-                'in:info,success,warning,critical'
-            ],
-            'priority' => ['required', 'integer', 'min:0'],
-            'target_audience' => [
-                'required',
-                'in:all,personal,business'
-            ],
-            'target_country' => [
-                'nullable',
-                'string',
-                'size:2'
-            ],
-            'starts_at' => ['nullable', 'date'],
-            'ends_at' => [
-                'nullable',
-                'date',
-                'after:starts_at'
-            ],
-            'is_dismissible' => ['sometimes', 'boolean'],
-            'action_label' => ['nullable', 'string', 'max:100'],
-            'action_url' => ['nullable', 'url', 'max:2048'],
-            'status' => ['required', 'in:draft,published,paused'],
-        ]);
+        $validated = $request->validated();
 
-        $validated['is_dismissible'] =
-            $request->boolean('is_dismissible');
+        $validated['is_dismissible'] = $request->boolean('is_dismissible');
 
         $this->announcementService->updateAnnouncement(
             $announcement->id,

@@ -291,6 +291,80 @@
         color: var(--fl-ink);
     }
 
+    /* Current Status Display Card */
+    .fl-status-card {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        padding: 12px 16px;
+        border-radius: 14px;
+        border: 1px solid var(--fl-border);
+        background: var(--fl-bg-soft);
+        min-width: 260px;
+    }
+
+    .fl-status-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        flex-shrink: 0;
+    }
+
+    .fl-status-icon.is-published { background: rgba(22, 163, 74, 0.12); color: #16a34a; }
+    .fl-status-icon.is-paused { background: rgba(217, 119, 6, 0.14); color: #d97706; }
+    .fl-status-icon.is-archived { background: rgba(100, 116, 139, 0.14); color: #475569; }
+    .fl-status-icon.is-draft { background: var(--fl-brand-tint); color: var(--fl-brand); }
+
+    .fl-status-kicker {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--fl-ink-soft);
+        line-height: 1.2;
+        margin-bottom: 4px;
+    }
+
+    .fl-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+
+    .fl-status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+
+    .fl-status-pill.is-published { background: #ecfdf5; color: #15803d; border: 1px solid rgba(22, 163, 74, 0.22); }
+    .fl-status-pill.is-published .fl-status-dot { background: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18); }
+
+    .fl-status-pill.is-paused { background: #fffbeb; color: #b45309; border: 1px solid rgba(217, 119, 6, 0.24); }
+    .fl-status-pill.is-paused .fl-status-dot { background: #d97706; }
+
+    .fl-status-pill.is-archived { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+    .fl-status-pill.is-archived .fl-status-dot { background: #64748b; }
+
+    .fl-status-pill.is-draft { background: var(--fl-brand-soft); color: var(--fl-brand); border: 1px solid rgba(33, 95, 156, 0.22); }
+    .fl-status-pill.is-draft .fl-status-dot { background: var(--fl-brand); }
+
+    .fl-status-note {
+        font-size: 11.5px;
+        color: var(--fl-ink-soft);
+        margin-top: 4px;
+    }
+
     /* Sticky Live Mobile Preview */
     .preview-sticky-wrap {
         position: sticky;
@@ -1030,7 +1104,7 @@
                                         </div>
                                     </div>
                                     <div class="ann-section-body d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-                                        <div style="min-width: 240px;">
+                                        {{-- <div style="min-width: 240px;">
                                             <label for="status" class="fl-label">
                                                 <span>Status <span class="text-danger">*</span></span>
                                             </label>
@@ -1042,6 +1116,52 @@
                                             @error('status')
                                                 <div class="invalid-feedback">{{ $message }}</div>
                                             @enderror
+                                        </div> --}}
+
+                                        @php
+                                            $statusConfig = match ($announcement->status) {
+                                                'published' => [
+                                                    'class' => 'is-published',
+                                                    'icon' => 'fa-tower-broadcast',
+                                                    'label' => 'Published',
+                                                    'note' => $announcement->published_at
+                                                        ? 'Published ' . $announcement->published_at->format('M d, Y')
+                                                        : 'Active per schedule window',
+                                                ],
+                                                'paused' => [
+                                                    'class' => 'is-paused',
+                                                    'icon' => 'fa-circle-pause',
+                                                    'label' => 'Paused',
+                                                    'note' => 'Temporarily hidden from users',
+                                                ],
+                                                'archived' => [
+                                                    'class' => 'is-archived',
+                                                    'icon' => 'fa-box-archive',
+                                                    'label' => 'Archived',
+                                                    'note' => 'Removed from active rotation',
+                                                ],
+                                                default => [
+                                                    'class' => 'is-draft',
+                                                    'icon' => 'fa-file-pen',
+                                                    'label' => 'Draft',
+                                                    'note' => 'Saved internally, not broadcast',
+                                                ],
+                                            };
+                                        @endphp
+                                        <div class="fl-status-card">
+                                            <span class="fl-status-icon {{ $statusConfig['class'] }}">
+                                                <i class="fa-solid {{ $statusConfig['icon'] }}"></i>
+                                            </span>
+                                            <div>
+                                                <div class="fl-status-kicker">Current Status</div>
+                                                <div class="d-flex align-items-center flex-wrap gap-2">
+                                                    <span class="fl-status-pill {{ $statusConfig['class'] }}">
+                                                        <span class="fl-status-dot"></span>
+                                                        {{ $statusConfig['label'] }}
+                                                    </span>
+                                                </div>
+                                                <div class="fl-status-note">{{ $statusConfig['note'] }}</div>
+                                            </div>
                                         </div>
 
                                         <div class="d-flex flex-wrap align-items-center gap-2 ms-md-auto pt-md-3">
@@ -1274,7 +1394,9 @@ document.addEventListener('DOMContentLoaded', function () {
         metaAudienceChip.textContent = audienceTextMap[audienceSelect.value] || 'All Users';
         metaCountryChip.textContent = countrySelect.value ? countrySelect.value : 'Global';
         metaPriorityChip.textContent = 'Priority ' + (priorityInput.value || '0');
-        metaStatusChip.textContent = statusSelect.value ? statusSelect.value.charAt(0).toUpperCase() + statusSelect.value.slice(1) : 'Draft';
+        if (statusSelect && metaStatusChip) {
+            metaStatusChip.textContent = statusSelect.value ? statusSelect.value.charAt(0).toUpperCase() + statusSelect.value.slice(1) : 'Draft';
+        }
 
         updateCounter();
     }
